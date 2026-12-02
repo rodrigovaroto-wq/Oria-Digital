@@ -118,10 +118,13 @@ fundido tem `#R` no título, como palavra inteira (`#R` seguido de espaço ou fi
 As raias não editam `ESTADO.md` nem `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md` (regime dos
 arquivos compartilhados, `/turno` passo 2). Quem os escreve é você.
 
-1. **O que entrou na main desde o último integrador.** O último integrador é o PR fundido mais
-   novo com `head.ref` começando por `claude/robo-integrador-` (sem nenhum: tudo desde o PR #322,
-   que montou o robô). Os PRs a consolidar são os de raia fundidos **depois** dele que ainda não
-   aparecem no `ESTADO.md` da sua branch (`grep -F "#<N>" ESTADO.md`).
+1. **O que falta consolidar.** Os PRs de raia (`head.ref` de raia, `/turno` "Raia e horários")
+   fundidos depois do PR #322, que montou o robô, que **não** aparecem no `ESTADO.md` da sua
+   branch (`grep -F "#<N>" ESTADO.md`; a branch já tem a main fundida, então isso cobre os dois).
+   Não use "fundidos depois do último PR do integrador": com o merge na mão do dono, um PR de
+   raia fundido minutos antes do PR do integrador, e fora dele, nunca seria consolidado, e a
+   reserva dele nunca fecharia (revisor, ciclo de vida da reserva). Liste pelos 100 PRs fechados
+   mais recentes; um PR que sai dessa janela sem consolidação vai na notificação do passo 6.
    - Nenhum PR novo, **mas a sua branch tem commits que não estão na main e não há PR aberto
      dela** (um integrador anterior consolidou e parou às 05:00 antes de abrir o PR) → vá
      direto ao passo 4. Sem isso, a consolidação ficava presa na branch para sempre, e o

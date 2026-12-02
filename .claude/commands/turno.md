@@ -236,6 +236,13 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      muda no plano>`, registre a decisão em "Respondidas" no `<quadro>` e feche a issue
      (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -f state=closed`).
      A decisão entra no registro de decisões pelo `/fechar`.
+     **A decisão pede trabalho no item** ("reverter as fatias", "corrigir de outro jeito",
+     "refazer sem o arquivo")? Antes de fechar a issue, acrescente à seção "## Fatias" do corpo
+     da reserva do item a fatia que a decisão pede, citando a issue (`- reverter <o quê> —
+     decisão da #<n>`), com o mesmo GET + `test -s` + PATCH do "Ampliar". É essa fatia nova que
+     faz o Plan continuar o item: sem ela, a reserva parecia "sem fatia faltando", o Plan
+     escolhia outro item e o fechamento levava à main o que o dono mandou reverter (revisor,
+     ciclo de vida da reserva). Decisão "parar o item" → passo 1.5 (reverter e liberar).
      **Bloqueio por FORA respondido com "ampliar"?** Faça a ampliação aqui, **antes** de fechar
      a issue (passo 2, "Ampliar"; a reserva é a `#<r>` citada no corpo do bloqueio, não o
      bloqueio). `COLISAO-OK 0` → feche e siga; o item volta a ser `[EM CURSO]`, e o Plan refaz
@@ -279,10 +286,14 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    - a regra de `Arquitetura do Sistema/5 Prompts/03-onda-paralela.md` §1 e §2, colada.
 
    Peça:
-   - **reserva aberta da sua raia `[EM CURSO]` (passo 1.6) e SEM `Robô: bloqueio —` aberto da
-     sua raia sobre ele?** Continue nela: o mesmo item, as fatias que faltam e a lista de
-     arquivos dela. Item com bloqueio aberto está bloqueado como qualquer outro: a reserva
-     fica aberta (os arquivos seguem dele) e o Plan escolhe outro;
+   - **reserva aberta da sua raia `[EM CURSO]` (passo 1.6), SEM `Robô: bloqueio —` aberto
+     sobre ela e SEM pergunta aberta (`Robô:` de qualquer tipo) cuja seção "Bloqueia" cite o
+     item?** Continue nela: o mesmo item, as fatias da seção "## Fatias" do corpo que ainda
+     não têm commit na história da branch (`git log`, sem faixa: fatia de dia anterior já está
+     na main) e a lista de arquivos dela. Item com bloqueio ou pergunta aberta está bloqueado
+     como qualquer outro: a reserva fica aberta (os arquivos seguem dele) e o Plan escolhe
+     outro. Uma pergunta comum que bloqueia a próxima fatia também conta: sem isso, o robô
+     fazia a fatia escolhendo sozinho o que tinha perguntado;
    - senão, o próximo item que cumpra **as três** condições:
      1. não bloqueado, nem por pergunta aberta nem pela fila do dono;
      2. não depende de nenhum item reservado e ainda não integrado à main;
@@ -351,8 +362,12 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      Volte ao passo 1.1 **uma vez**, com as reservas relidas. Segunda colisão →
      `NENHUM ITEM POSSÍVEL: colisão de reserva` (passo 1.2).
    - `CHECKPOINT PAROU` → regra 4.
-5. **Item descartado** (revertido, ou o dono mandou parar) → libere a reserva do mesmo jeito,
-   com `[robô] liberada — <motivo>`. Reserva concluída **não** se fecha aqui: quem a fecha é o
+5. **Item descartado** (o dono mandou parar, ou o item não vai mais ser feito) → primeiro
+   **reverta as fatias dele que estão na branch e ainda não estão na main** (`git revert
+   --no-edit <sha>` de cada uma, da mais nova para a mais velha, como fatia: commit + push).
+   Só então libere a reserva do mesmo jeito, com `[robô] liberada — <motivo>`. Liberada com as
+   fatias na branch, os arquivos do item ficavam mudados sem reserva: o `fora` do item seguinte
+   os acusava, e o fechamento não fundia (revisor, ciclo de vida da reserva). Reserva concluída **não** se fecha aqui: quem a fecha é o
    integrador, quando o PR que a contém entra na main.
 6. **Concluída ou em curso.** A reserva diz o estado do item no próprio corpo: com a seção
    `## Concluída`, o `reservas` a mostra `[CONCLUÍDA]`; sem ela, `[EM CURSO]`. O Plan só continua
@@ -361,7 +376,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    revisão final com zero achados: marcada antes, um item que o "pare e relate" devolvia ao dono
    (que podia mandar reverter) já saía `[CONCLUÍDA]`, o Plan não o continuava e o merge seguinte
    levava à main o que o dono mandou reverter (revisor, verificação do ciclo 3). O Plan que vê
-   uma reserva `[EM CURSO]` sem fatia faltando responde "item já terminado — falta só o
+   uma reserva `[EM CURSO]` sem fatia faltando (toda fatia de "## Fatias" com commit na história,
+   `git log` sem faixa) responde "item já terminado — falta só o
    fechamento" e escolhe outro item.
 
 ## 2. Executar

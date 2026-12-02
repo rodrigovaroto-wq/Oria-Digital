@@ -141,8 +141,10 @@ git fetch -q origin main && git merge --no-edit origin/main
    bash .claude/robo/checkpoint.sh <branch> fora
    ```
 
-   `FORA-OK 0` → siga. `FORA-OK n` com n > 0 → abra `Robô: bloqueio — arquivo fora da reserva
-   <marca>` (`/turno` passo 3) com as linhas `FORA`, e siga o caminho "sem merge".
+   `FORA-OK 0` → siga. `FORA-OK n` com n > 0 → se já há um `Robô: bloqueio —` aberto da sua
+   raia com essas mesmas linhas, só comente nele; senão abra `Robô: bloqueio — <item> tocou
+   arquivo fora da reserva <marca>` (`/turno` passo 3) com o item e a reserva `#<r>` de quem
+   tocou, as linhas `FORA` e o commit. Siga o caminho "sem merge".
 
 ## 2. Revisão final independente — critério do dono: ZERO achados
 
@@ -185,7 +187,9 @@ corpo do PR vai num arquivo em `/tmp`.
 
 **O título traz a raia e só as reservas CONCLUÍDAS nesta branch.** A marca se escreve **aqui**,
 depois da revisão final com zero achados (passo 2), e nunca antes: reserva da sua raia
-`[EM CURSO]` cujo item tem todas as fatias commitadas nesta branch e nenhum bloqueio aberto →
+`[EM CURSO]` em que **toda** fatia da seção "## Fatias" do corpo tem commit na história de HEAD
+(`git log`, sem faixa: um item que atravessou um dia com merge tem fatias que já estão na main,
+e `origin/main..HEAD` não as mostra) e sem pergunta nem bloqueio aberto sobre o item →
 acrescente a seção `## Concluída` ao corpo dela:
 
 `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<n> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Concluída\n%s\n' "$(git rev-parse HEAD)" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@- --jq .number < /tmp/robo-reserva.md`
