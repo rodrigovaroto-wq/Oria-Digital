@@ -244,8 +244,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      item a fatia que a decisão pede, com o **próximo número** e citando a issue
      (`<k>. <o quê> — decisão da #<n>`), com o mesmo GET + `test -s` + PATCH do "Ampliar". É a
      fatia nova, ainda sem commit, que faz o Plan continuar o item.
-     **A decisão desfaz o item** ("reverter as fatias", "parar o item", "não fazer")? → passo
-     1.5, descartar — e siga o 1.5, que diz quando a pergunta pode ser fechada. Nunca vire "reverter" em fatia nova: o item terminaria "concluído" com efeito
+     **A decisão cancela o item** ("reverter as fatias", "parar o item", "não fazer")? → passo
+     1.5 **antes** de comentar ou fechar: ele marca a reserva primeiro. Nunca vire "reverter" em fatia nova: o item terminaria "concluído" com efeito
      zero na main, e o integrador o consolidaria como feito (revisor, verificação final).
      **Bloqueio por FORA respondido com "ampliar"?** Faça a ampliação aqui, **antes** de fechar
      a issue (passo 2, "Ampliar"; a reserva é a `#<r>` citada no corpo do bloqueio, não o
@@ -299,7 +299,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      outro. Uma pergunta comum que bloqueia a próxima fatia também conta: sem isso, o robô
      fazia a fatia escolhendo sozinho o que tinha perguntado;
    - senão, o próximo item que cumpra **as três** condições:
-     1. não bloqueado, nem por pergunta aberta nem pela fila do dono;
+     1. não bloqueado, nem por pergunta aberta nem pela fila do dono, e não cancelado (item
+        com reserva `[DESCARTADA]` aberta, ou marcado "cancelado pelo dono" no plano);
      2. não depende de nenhum item reservado e ainda não integrado à main;
      3. o conjunto de arquivos é **totalmente disjunto** das reservas abertas das outras raias.
         `ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`,
@@ -366,29 +367,27 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      Volte ao passo 1.1 **uma vez**, com as reservas relidas. Segunda colisão →
      `NENHUM ITEM POSSÍVEL: colisão de reserva` (passo 1.2).
    - `CHECKPOINT PAROU` → regra 4.
-5. **Item descartado** (o dono mandou reverter ou parar, ou o item não vai mais ser feito). **O
-   robô não reverte sozinho.** As versões que revertiam automaticamente acharam, a cada ciclo de
-   revisão, um jeito novo de deixar meio item na main ou de refazê-lo calado (fatia com vários
-   commits, interrupção no meio, revert de PR inteiro). Desfazer é do dono:
-   1. Marque a reserva como descartada, **na hora da decisão** e antes de qualquer outra coisa
-      (tem de imprimir o número; sem isso, notifique e não feche a pergunta):
+5. **Item cancelado** (o dono mandou parar, desfazer ou não fazer). **Decisão do dono, 02/12/2026:
+   o robô para e mantém.** Ele nunca reverte: o que já entrou na main fica, e o que está na
+   branch segue no PR da raia. Se o dono quiser o código fora, ele pede um item novo
+   ("reverter X"), que passa pelo fluxo normal de reserva, revisão e merge. As versões que
+   revertiam sozinhas acharam, a cada revisão, um jeito novo de deixar meio item na main.
+   1. **Primeiro, antes de comentar ou fechar a pergunta**, marque a reserva do item como
+      descartada. Se o `reservas` já a mostra `[DESCARTADA]` (um turno cortado no meio), pule:
 
-      `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Descartada\n%s\n' "<motivo, decisão da #n>" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- --jq .number < /tmp/robo-reserva.md`
+      `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Descartada\n%s\n' "<motivo> — decisão da #<n>; o que já entrou fica" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- --jq .number < /tmp/robo-reserva.md`
 
-      `[DESCARTADA]` nunca é continuada pelo Plan nem marcada concluída.
-   2. `bash .claude/robo/checkpoint.sh <sel> fatias <r>`. Nenhuma `FEITA` → libere a reserva:
-      comente `[robô] liberada — <motivo>` e feche-a, conferindo `closed`.
-   3. Alguma `FEITA` → **não feche a pergunta nem a reserva.** Comente na pergunta
-      `[robô] desfazer fica com você:` e a lista de commits (`git log --format='%h %s' -F
-      --grep="Reserva: #<r> fatia"`), dizendo quais já estão na main. Ponha na "Fila do dono"
-      `desfazer <item> (#<pergunta>, reserva #<r>)` e notifique uma vez. Se a pergunta não é um
-      `Robô: bloqueio —`, abra um `Robô: bloqueio — desfazer <item> <marca>` com a mesma lista:
-      é por esse título que o fechamento da sua raia não funde (passo 2.7 de lá). A raia para,
-      em voz alta, em vez de levar o item à main.
-   4. Nos turnos seguintes, reserva `[DESCARTADA]` aberta: rode o `fatias` de novo. Todas
-      `FALTA` (o dono reverteu) → libere-a como no 5.2.
-   5. Liberou uma `[DESCARTADA]` por "não fazer"? Ponha na "Fila do dono" `tirar <item> do plano
-      (decisão da #<n>)`: o Plan das outras raias lê a fila e não o escolhe de novo.
+      Tem de imprimir o número. Sem isso → notifique e **não** comente nem feche a pergunta: o
+      próximo turno a lê de novo. Marcar antes de comentar é o que faz um corte no meio nunca
+      perder a decisão: com a marca, o item já está parado para as três raias.
+   2. Só então comente `[robô] entendi assim: item cancelado; o que já entrou fica` e feche a
+      pergunta (passo 0.7).
+   3. A reserva `[DESCARTADA]` **fica aberta**: é ela que diz às três raias, na hora, que o
+      item foi cancelado (o Plan nunca escolhe item com reserva `[DESCARTADA]`). Quem a fecha é
+      o integrador, depois de registrar "cancelado pelo dono" no `ESTADO.md` e no plano da main
+      e de todas as fatias dela estarem na main (`/integrador` passo 2).
+   4. Nunca continue, conclua nem libere uma `[DESCARTADA]`. Para retomar o item, o dono pede
+      um item novo.
 
    Reserva concluída **não** se fecha aqui: quem a fecha é o integrador, quando o PR que a
    contém entra na main.
@@ -396,7 +395,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    seção `## Concluída`, o `reservas` a mostra `[CONCLUÍDA]`; com `## Descartada`,
    `[DESCARTADA]`; sem nenhuma, `[EM CURSO]`. O Plan só continua `[EM CURSO]`; o fechamento põe
    `[CONCLUÍDA]` no título do PR, e é pelo título que o integrador fecha a reserva. A
-   `[DESCARTADA]` fecha pelo passo 1.5, nunca pelo título. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
+   `[DESCARTADA]` fecha pelo integrador, nunca pelo título. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
    revisão final com zero achados: marcada antes, um item que o "pare e relate" devolvia ao dono
    (que podia mandar reverter) já saía `[CONCLUÍDA]`, o Plan não o continuava e o merge seguinte
    levava à main o que o dono mandou reverter (revisor, verificação do ciclo 3). O Plan que vê

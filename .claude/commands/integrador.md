@@ -111,7 +111,16 @@ fundido tem `#R` no título, como palavra inteira (`#R` seguido de espaço ou fi
   aberta. Fechada antes, o Plan das outras raias leria na main o item ainda pendente e sem
   reserva, e o refaria (revisor, ciclo 2 das raias). Ela segura os arquivos um dia a mais; é o
   preço de não duplicar trabalho.
-- Não → deixe aberta. Quem libera reserva de item descartado é a raia dona dela.
+- Não → deixe aberta.
+
+**Reserva `[DESCARTADA]`** (item cancelado pelo dono; `/turno` passo 1.5) segue outra regra, sem
+PR: feche-a com `[robô] cancelamento registrado` quando **as duas** coisas valem:
+1. `#<R>` está no `ESTADO.md` da main (`git grep -qF "#<R>" origin/main -- ESTADO.md`), com a
+   linha de cancelamento do passo 3;
+2. nenhuma branch de trabalho da raia dona tem fatia dela fora da main:
+   `git fetch -q origin <branch da raia>` e `git log --oneline origin/main..FETCH_HEAD -F --grep="Reserva: #<R> fatia"`
+   vazio, para cada branch que o `lista` da raia mostra. Fechada antes, outra raia poderia
+   reservar os mesmos arquivos com as fatias ainda a caminho da main.
 
 ## 3. Consolidar no `ESTADO.md` e no plano
 
@@ -130,7 +139,11 @@ arquivos compartilhados, `/turno` passo 2). Quem os escreve é você.
      direto ao passo 4. Sem isso, a consolidação ficava presa na branch para sempre, e o
      `ESTADO.md` e o plano da main — de onde o Plan das três raias escolhe o item —
      envelheciam calados (revisor, ciclo 1 das raias).
-   - Nenhum PR novo e nada pendente na branch → pule para o passo 5.
+   - **Também consolide os cancelamentos:** cada reserva `[DESCARTADA]` aberta (modo
+     `reservas`) cujo `#<R>` ainda não está no `ESTADO.md` da sua branch entra como "cancelado
+     pelo dono (#<R>): <item>; o que já tinha entrado fica", e o item é marcado assim no plano.
+     É essa marca no plano que impede as raias de escolhê-lo depois que a reserva fechar.
+   - Nenhum PR novo, nenhum cancelamento e nada pendente na branch → pule para o passo 5.
 2. **As fontes, sem reler nada inteiro.** Para cada PR `#N`: o corpo
    (`gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> --jq .body`) e o resumo que a raia gravou
    no quadro dela, lido do próprio merge (`merge_commit_sha` do PR):

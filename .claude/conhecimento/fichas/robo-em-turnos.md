@@ -234,11 +234,13 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **Fatia feita = commit vivo com a linha `Reserva: #<r> fatia <k>`** (`checkpoint.sh fatias`).
   "Algum commit parecido na história" marcava concluído item revertido, item refeito depois de
   descartado, e fatia de nome comum ("regerar o grafo" casa 13 commits da main). Decisão do dono
-  que pede trabalho a mais vira fatia numerada nova na reserva. Decisão que desfaz o item marca
-  `## Descartada` e **o robô não reverte sozinho**: com fatia feita, a pergunta fica aberta, a
-  lista de commits vai ao dono e à "Fila do dono", e a raia não funde até ele desfazer. Três
-  versões de descarte automático acharam, cada uma, um jeito novo de deixar meio item na main
-  (fatia com vários commits, interrupção no meio, revert de PR inteiro).
+  que pede trabalho a mais vira fatia numerada nova na reserva. **Cancelar = parar e manter**
+  (decisão do dono, 02/12/2026): o robô nunca reverte. A reserva ganha `## Descartada` ANTES de
+  qualquer comentário (um corte no meio não perde a decisão), fica aberta para as três raias
+  verem o cancelamento na hora, e o integrador a fecha depois de registrar "cancelado pelo dono"
+  no ESTADO e no plano e de as fatias dela estarem na main. Para tirar o código, o dono pede um
+  item novo "reverter X". Três versões de descarte automático acharam, cada uma, um jeito novo de
+  deixar meio item na main.
 - **A reserva só fecha quando a consolidação dela está na main.** Fechada no merge do PR da
   raia, com o PR do integrador ainda esperando o dono, o Plan das outras raias via o item
   pendente no plano da main e sem reserva, e o refazia.
