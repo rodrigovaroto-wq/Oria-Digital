@@ -1,7 +1,7 @@
 // Atlas Oria: três vistas (Hoje, Caminho, Destino) num só arquivo.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CSS, JS, esc } from './motor.mjs';
+import { CSS, JS } from './motor.mjs';
 import { vistaHoje, CSS_HOJE } from './v-hoje.mjs';
 import { vistaCaminho, CSS_CAMINHO } from './v-caminho.mjs';
 import { vistaDestino, CSS_DESTINO } from './v-destino.mjs';
@@ -11,7 +11,7 @@ const REPO = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, ''
 const SAIDA_BASE = process.argv[2];
 if (!SAIDA_BASE) { console.error('uso: node gerar-atlas.mjs <prefixo-de-saída>'); process.exit(2); }
 const hoje = vistaHoje(REPO);
-const cam = vistaCaminho(`${REPO}/Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`);
+const cam = vistaCaminho();
 const des = vistaDestino();
 const detalhes = { hoje: hoje.detalhes.hoje, caminho: cam.detalhes.caminho, destino: des.detalhes.destino };
 const alias = { metro: 'hoje', regua: 'caminho', laco: 'destino', quem: 'destino' };

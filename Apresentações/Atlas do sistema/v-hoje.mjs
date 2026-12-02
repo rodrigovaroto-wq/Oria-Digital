@@ -1,6 +1,6 @@
 // Vista HOJE: o sistema em produção.
 import { readFileSync } from 'node:fs';
-import { cena, mesa, cabVista, esc, curvaH } from './motor.mjs';
+import { cena, mesa, cabVista, esc } from './motor.mjs';
 
 const ul = (xs) => '<ul>' + xs.map((x) => `<li>${x}</li>`).join('') + '</ul>';
 const dl = (pares) => '<dl>' + pares.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join('') + '</dl>';
@@ -132,7 +132,7 @@ export function vistaHoje(REPO) {
     if (et.tipo === 'portao') m.bruto(`<g class="nd t-portao" data-id="${et.id}" tabindex="0" role="button" aria-label="${esc(et.t)}"><rect class="cx" x="${x - 22}" y="${LY - 22}" width="44" height="44" rx="6" transform="rotate(45 ${x} ${LY})"/><text class="rot" x="${x}" y="${LY + 56}" text-anchor="middle">${esc(et.t)}</text><text class="sub" x="${x}" y="${LY + 74}" text-anchor="middle">${esc(et.s)}</text><text class="num-m" x="${x}" y="${LY + 5}" text-anchor="middle">${et.nos.length}</text></g>`);
     else m.bruto(`<g class="nd t-${et.tipo}" data-id="${et.id}" tabindex="0" role="button" aria-label="${esc(et.t)}"><circle class="cx" cx="${x}" cy="${LY}" r="26"/><text class="rot" x="${x}" y="${LY + 56}" text-anchor="middle">${esc(et.t)}</text><text class="sub" x="${x}" y="${LY + 74}" text-anchor="middle">${esc(et.s)}</text><text class="num-m" x="${x}" y="${LY + 5}" text-anchor="middle">${et.nos.length}</text></g>`);
     m.nos[et.id] = { x: x - 26, y: LY - 26, w: 52, h: 52 };
-    if (i) m.aresta(`ml${i}`, ETAPAS[i - 1].id, et.id, `M${x - PASSO + 28} ${LY} H${x - 30}`, i === 1 ? 'n' : 'n');
+    if (i) m.aresta(`ml${i}`, ETAPAS[i - 1].id, et.id, `M${x - PASSO + 28} ${LY} H${x - 30}`, 'n');
     det[et.id] = { t: et.t, k: `E1 · estação ${i + 1} de 7 · ${et.nos.length} nós`, fase: ['hoje', 'em produção'], html: `<p>${et.txt}</p><dl><dt>Os nós desta etapa, como estão no n8n</dt><dd><div class="chips">${et.nos.map((n) => `<span class="chip estatico">${esc(n)}</span>`).join('')}</div></dd></dl>` };
   });
   // atalhos

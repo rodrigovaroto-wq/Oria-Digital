@@ -38,8 +38,8 @@ const AJUSTE = {
 const faixa = (p, a, b) => Array.from({ length: b - a + 1 }, (_, k) => `${p}${a + k}`);
 const PRIO = { A: ['0.2', '0.3', '1.K1', ...faixa('1.C', 1, 5), '1.H2', '1.H5'], B: [...faixa('1.A', 1, 10), '1.B3', '1.B4', '1.B6', '1.I1'], C: ['1.B5', '1.K2', '1.E2', '1.E3', '1.E4'] };
 
-export function vistaCaminho(PLANO) {
-  const { itens, trilhas, andamento } = lerPlano(PLANO);
+export function vistaCaminho() {
+  const { itens, trilhas, andamento } = lerPlano();
   const por = Object.fromEntries(itens.map((i) => [i.id, i]));
   for (const [id, t] of Object.entries(AJUSTE)) { por[id].estado = 'corrigir'; por[id].ajuste = t; }
   const filhos = {};

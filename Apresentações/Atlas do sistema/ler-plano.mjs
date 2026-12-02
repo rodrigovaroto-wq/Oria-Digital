@@ -1,19 +1,23 @@
 // Lê o PLANO_DE_EXECUCAO.md e devolve itens, trilhas, ondas e andamento.
+// O caminho é FIXO, relativo a este arquivo: o leitor não aceita caminho vindo de fora
+// (achado S8707 do Sonar no PR #320: o modo de linha de comando lia o que viesse no argv).
 import { readFileSync } from 'node:fs';
+
+const PLANO = new URL('../../Business Plan/06_execucao/PLANO_DE_EXECUCAO.md', import.meta.url);
 
 const limpa = (s) => String(s ?? '')
   .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
   .replace(/\*\*/g, '').replace(/`/g, '').replace(/\s+/g, ' ').trim();
 
-export function lerPlano(caminho) {
-  const md = readFileSync(caminho, 'utf8');
+export function lerPlano() {
+  const md = readFileSync(PLANO, 'utf8');
   const linhas = md.split('\n');
   const itens = [];
-  let fase = null, trilha = null, trilhaNome = null, secao = '';
+  let fase = null, trilha = null, trilhaNome = null;
   const trilhas = [];
   for (const ln of linhas) {
     let m;
-    if ((m = ln.match(/^## (\d+)\. (.*)$/))) { secao = m[1]; const f = m[2].match(/^FASE (\d)/); fase = f ? Number(f[1]) : null; trilha = null; trilhaNome = null; if (fase === 0) { trilha = '0'; trilhaNome = 'Fundação'; } if (fase >= 2) { trilha = String(fase); trilhaNome = m[2].replace(/^FASE \d — /, ''); } continue; }
+    if ((m = ln.match(/^## (\d+)\. (.*)$/))) { const f = m[2].match(/^FASE (\d)/); fase = f ? Number(f[1]) : null; trilha = null; trilhaNome = null; if (fase === 0) { trilha = '0'; trilhaNome = 'Fundação'; } if (fase >= 2) { trilha = String(fase); trilhaNome = m[2].replace(/^FASE \d — /, ''); } continue; }
     if ((m = ln.match(/^### Trilha ([A-K]) — (.*)$/))) { trilha = m[1]; trilhaNome = limpa(m[2]).replace(/\s*\(Espec\..*$/, ''); trilhas.push({ id: trilha, nome: trilhaNome }); continue; }
     if (fase === null || !ln.startsWith('|')) continue;
     const cel = ln.split('|').slice(1, -1).map((c) => c.trim());
@@ -63,12 +67,3 @@ export function lerPlano(caminho) {
   return { itens, trilhas, andamento };
 }
 
-if (import.meta.url === new URL(process.argv[1], 'file://').href) {
-  const { itens, trilhas } = lerPlano(process.argv[2]);
-  console.log(itens.length, 'itens;', trilhas.map((t) => t.id).join(''));
-  const porId = Object.fromEntries(itens.map((i) => [i.id, i]));
-  for (const it of itens) {
-    const falta = it.deps.filter((d) => !porId[d]);
-    console.log(it.id.padEnd(5), String(it.onda ?? '-').padEnd(2), it.estado.padEnd(11), (it.prio || '').padEnd(7), it.titulo.slice(0, 60).padEnd(60), '<-', it.deps.join(','), it.portoes.join(','), it.externo ? '[' + it.externo.slice(0, 40) + ']' : '', falta.length ? 'FALTA:' + falta : '');
-  }
-}

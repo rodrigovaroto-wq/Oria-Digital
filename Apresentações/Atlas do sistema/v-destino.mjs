@@ -132,8 +132,6 @@ export function vistaDestino() {
   etapas.forEach(([id, t, s, ang, f, html], i) => {
     const a = ang * Math.PI / 180, x = LX + LR * Math.cos(a), y = LY + LR * Math.sin(a);
     L.no(id, Math.round(x - 82), Math.round(y - 28), 164, 56, t, s, f === 'v1' ? 'v1' : f === 'piloto' ? 'ok' : 'neutro', { centro: true, raio: 28 });
-    const nx = etapas[(i + 1) % etapas.length][3] * Math.PI / 180;
-    const meio = (a + (nx < a ? nx + 2 * Math.PI : nx)) / 2;
     const p1 = { x: LX + LR * Math.cos(a + 0.33), y: LY + LR * Math.sin(a + 0.33) }, p2 = { x: LX + LR * Math.cos(a + 0.72), y: LY + LR * Math.sin(a + 0.72) };
     L.aresta(`l-${id}`, id, etapas[(i + 1) % etapas.length][0], `M${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${LR} ${LR} 0 0 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`, 'n');
     D(id, t, 'Melhoria contínua', f, html);
