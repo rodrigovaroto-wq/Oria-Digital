@@ -4,28 +4,51 @@ tipo: doutrina
 toca:
   - .claude/commands/turno.md
   - .claude/commands/fechamento-do-dia.md
+  - .claude/commands/integrador.md
   - .claude/robo/checkpoint.sh
+  - .claude/robo/testar-checkpoint.sh
+  - .claude/robo/raias/2/QUADRO.md
+  - .claude/robo/raias/3/QUADRO.md
+  - portal/vercel.json
   - .claude/robo/QUADRO.md
   - .claude/robo/PROMPTS-DAS-TAREFAS.md
 ---
 
-# O robô em turnos: dois turnos por dia, foto a cada 10 min, merge só com zero achados
+# O robô em turnos: três raias em paralelo, dois turnos por raia, foto a cada 10 min, merge só com zero achados
 
 Montado em 02/12/2026, a pedido do dono: executar as fases do plano sem ninguém na frente do
 computador. O dono só entra para responder pergunta ou para fazer o que é de produção.
 
 ## Decisões do dono (02/12/2026, na conversa)
 
-- **A conta pessoal roda as tarefas agendadas.** Outras contas são **reserva nos mesmos
-  horários**, nunca ligadas ao mesmo tempo que a pessoal. Os prompts estão em
-  `.claude/robo/PROMPTS-DAS-TAREFAS.md`. As horas-limite são fixas, e a branch do robô é uma só.
-- **Todos os dias, inclusive fim de semana:**
+- **Três raias, uma por conta, AO MESMO TEMPO** (decisão do dono, 02/12/2026, segunda
+  conversa; substitui o "outras contas são reserva" da primeira). As três trabalham no mesmo
+  plano, em itens diferentes, com horários escalonados. Conta sem item independente para pegar
+  encerra sem gastar limite. Os prompts estão em `.claude/robo/PROMPTS-DAS-TAREFAS.md`.
 
-  | Hora (São Paulo) | O que roda |
-  |---|---|
-  | 07:40 | turno A |
-  | 12:50 | turno B, que termina com o fechamento |
-  | 18:40 | rede de segurança |
+  | Raia | Conta | Branch de trabalho | Espelho de foto | Quadro |
+  |---|---|---|---|---|
+  | 1 | pessoal | `claude/robo-AAAA-MM-DD` | `claude/robo-salvo` | `.claude/robo/QUADRO.md` (também o compartilhado) |
+  | 2 | a da montagem das raias | `claude/robo-2-AAAA-MM-DD` | `claude/robo-salvo-2` | `.claude/robo/raias/2/QUADRO.md` |
+  | 3 | terceira conta | `claude/robo-3-AAAA-MM-DD` | `claude/robo-salvo-3` | `.claude/robo/raias/3/QUADRO.md` |
+  | integrador | a da raia 2 | `claude/robo-integrador-AAAA-MM-DD` | `claude/robo-salvo-integrador` | — |
+
+  A raia 1 mantém os nomes de antes porque os prompts da conta pessoal chamam `/turno A` e
+  `/turno B` sem raia, e ninguém vai editá-los. Medido: a seção `raia1` de
+  `.claude/robo/testar-checkpoint.sh` tem 32 asserts; a versão de uma raia (8621097) passa 28,
+  e os 4 que ela reprova são correções desta montagem (fatia aberta em caminho com espaço no
+  `restaurar`, hora-limite depois da meia-noite), não regressão.
+- **Todos os dias, inclusive fim de semana (São Paulo):**
+
+  | Raia | Turno A | Turno B (+ fechamento) | Rede |
+  |---|---|---|---|
+  | 1 | 07:40 | 12:50 | 18:40 |
+  | 2 | 10:10 | 15:20 | 20:40 |
+  | 3 | 05:10 | 10:20 | 16:10 |
+
+  Integrador: 04:30, na conta da raia 2. Por que essa hora: a última sessão do dia (rede da
+  raia 2) termina às 23:35, e a primeira (turno A da raia 3) começa às 05:10. Nenhuma raia está
+  viva entre 04:30 e 05:05, e o integrador nunca escreve em branch com batimento vivo.
 
 - **Modelo:** Sonnet executa. Opus fica com a estratégia (escolher item e fatias), a revisão e
   a organização (`estado-e-handoff`).
@@ -58,7 +81,7 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **O proxy não aceita ref fora de `refs/heads`** (403). Por isso a foto vai para uma branch.
 - **Issue, comentário, fechar e abrir PR e merge passam pelo proxy.** Testado com pedidos
   inválidos, que voltam com 422/404 e não com 403.
-- **O laço recebe a hora-limite do turno** (A 12:30, B 17:45, rede 21:35) e sai calado depois
+- **O laço recebe a hora-limite do turno** (raia 1: A 12:30, B 17:45, rede 21:35; as outras em "Por que cada número") e sai calado depois
   dela. Sem isso, um turno cortado pelo limite de uso deixava o laço vivo por até 110 min depois do último religamento (6600 s na versão de
   então), e o
   turno seguinte lia "batimento 9 min" e desistia (revisor, ciclo 5). O laço também é religado
@@ -66,32 +89,58 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **Tarefa em segundo plano morre no limite de tempo do harness:** 30 min por padrão, 2 h no
   máximo. Por isso o laço do checkpoint roda com `timeout: 7200000`, sai sozinho antes de passar de 6300 s (com fotos de 600 s, aos 100 min)
   pedindo para ser religado, e o turno religa sempre que a tarefa termina.
-- **A Vercel faz um Preview a cada push em qualquer branch.** Seriam ~60 previews por dia só
-  das fotos. A Vercel precisa ignorar o espelho (Ignored Build Step para `claude/robo-salvo`).
-  É configuração do dono, fora do repositório.
+- **A Vercel faz um Preview a cada push em qualquer branch.** Sem filtro, seriam ~60 previews
+  por dia em cada espelho de raia (A ~29 fotos + B ~30) e ~4 no do integrador (04:30–05:05). O
+  painel ignorava só `claude/robo-salvo`; desde as raias, `portal/vercel.json` tem um
+  `ignoreCommand` para `claude/robo-salvo*` (espelhos e `claude/robo-salvo-bloqueio-<n>`; o root
+  directory do projeto é `portal`, `portal/README.md`). O comando foi medido em `/bin/sh`; o
+  efeito na Vercel de verdade só se mede depois do merge.
 
 ## Por que cada número
 
 - **A sessão não vê o medidor de uso.** Por isso ela não "para antes do limite" lendo o
-  medidor. Ela para por relógio. As janelas de 5 h são A 07:40–12:40 e B 12:50–17:50.
+  medidor. Ela para por relógio. As janelas de 5 h vão de S a S+5h (raia 1: A 07:40–12:40 e B 12:50–17:50).
 
-  | Turno | Para de abrir fatia | Hora-limite | Revisão começa até | Parada dura |
-  |---|---|---|---|---|
-  | A | 210 min | 12:00 | — | — |
-  | B | 150 min | 15:50 | 17:00 | 17:40 |
-  | Rede | — | — | 20:45 | 21:30 |
+  Os limites derivam do início de cada sessão, para que a raia 1 dê exatamente os números de
+  antes das raias e as outras herdem as mesmas folgas:
+
+  | Sessão (início) | Para de abrir fatia | Hora-limite | Último despacho | Revisão começa até | Parada dura | Laço até |
+  |---|---|---|---|---|---|---|
+  | Turno A (S) | 210 min | S+4h20 | S+3h50 | — | — | S+4h50 |
+  | Turno B (S) | 150 min | S+3h00 | — | S+4h10 | S+4h50 | S+4h55 |
+  | Rede (R) | — | — | — | R+2h05 | R+2h50 | R+2h55 |
+  | Integrador | — | — | — | 04:45 | 05:00 | 05:05 |
+
+  | Raia | A: limite / laço / despacho | B: limite / revisão / parada / laço | Rede: revisão / parada / laço |
+  |---|---|---|---|
+  | 1 | 12:00 / 12:30 / 11:30 | 15:50 / 17:00 / 17:40 / 17:45 | 20:45 / 21:30 / 21:35 |
+  | 2 | 14:30 / 15:00 / 14:00 | 18:20 / 19:30 / 20:10 / 20:15 | 22:45 / 23:30 / 23:35 |
+  | 3 | 09:30 / 10:00 / 09:00 | 13:20 / 14:30 / 15:10 / 15:15 | 18:15 / 19:00 / 19:05 |
+
+  - **S+4h50 no laço do A** deixa 20 min até o B (que começa em S+5h10 nas três raias): um A
+    cortado aparece ao B como batimento de 20 min ou mais, e o B entra.
+  - **S+4h55 no laço do B** fica dentro da janela de 5 h da conta (S+5h).
+  - **Nenhum horário de tabela passa da meia-noite** (o mais tarde é 23:35, laço da rede da
+    raia 2), mas uma sessão atrasada pode passar. Por isso o `checkpoint.sh` lê uma hora-limite
+    mais de 12 h à frente como a de ontem (`hora 23:30` às 00:10 = PASSOU; antes dava FALTAM
+    1400 min), e o "dia sem merge" usa a data do início da sessão.
+  - A rede vê o batimento do B com 20 min ou mais: a última foto do B sai no "Salvar e sair",
+    entre S+4h50 e S+5h. Raia 2: 20:20 → 20:40 = 20 min; raias 1 e 3: 50 min. Contra o limite
+    de 15 min, a folga é de 5 min na raia 2 se a última revisão terminar até a parada dura —
+    premissa não medida: um despacho de revisão longo empurra a foto, e a rede notifica e
+    encerra.
 
   Na 2ª versão, o B ia até 18:20 (330 min), e o fechamento caía numa 3ª janela todo dia
   (revisor, ciclo 4). A foto de 10 min limita a perda se o limite cortar mesmo assim.
-- **A rede das 18:40 é quase sempre silenciosa.** Ela só age com três condições juntas:
+- **A rede de cada raia é quase sempre silenciosa.** Ela só age com três condições juntas:
   - há branch ativa;
-  - o QUADRO não registra "dia sem merge" de hoje;
+  - o quadro da raia não registra "dia sem merge" de hoje;
   - o batimento tem 15 min ou mais.
 
   Ela nunca cria branch.
 - **Os "commits a cada 10 min" são FOTOS num espelho, não commits na branch de trabalho.** A foto
-  é um commit feito num índice temporário, com o HEAD como pai, e vai por force-push para
-  `claude/robo-salvo`.
+  é um commit feito num índice temporário, com o HEAD como pai, e vai por force-push para o
+  espelho da raia (`claude/robo-salvo`, `-salvo-2`, `-salvo-3`, `-salvo-integrador`).
   - **Por que fora da branch:** as três primeiras versões commitavam `wip(checkpoint)` na própria
     branch e fundiam com reset e force-push. Três ciclos de revisão acharam 11, 10 e 6 defeitos,
     a maior parte nesse mecanismo: wip enterrado, lease velho, descarte que apagava perguntas,
@@ -134,6 +183,80 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   - Toda volta depois de correção recomeça no passo 1 do fechamento, que roda os portões de
     novo.
 
+## As raias: reserva, arquivos compartilhados, integrador
+
+- **Batimento por raia.** O `batimento` lê só o espelho da própria raia; outra raia viva é
+  normal. Com um espelho só, a foto da raia 2 sobrescrevia a da 1: a 1 lia "viva" e desistia, e
+  o `restaurar` dela dava IGNORADA e perdia a fatia. Medido: a versão de uma raia reprova 9 dos
+  14 asserts da seção `raias` do `testar-checkpoint.sh`. A raia sai do NOME da branch, dentro
+  do script: não há como fotografar no espelho de outra raia.
+- **Reserva de item por issue.** Antes de executar, a raia abre
+  `Robô: trabalho — <item> [raia N]` com o item, as fatias e a lista de arquivos e pastas que o
+  Plan (Opus) escreve a partir da trilha, com os derivados. O Plan recebe as reservas abertas de
+  todas as raias e só escolhe item que não dependa de item reservado e não integrado e que tenha
+  arquivos totalmente disjuntos das reservas das outras raias (regra do
+  `Arquitetura do Sistema/5 Prompts/03-onda-paralela.md`). Duas raias que reservam no mesmo
+  minuto: `checkpoint.sh colisao` deixa a reserva mais antiga (número menor) e a mais nova se
+  libera. Reserva sem lista de arquivos colide com tudo, porque não há como provar que é
+  disjunta.
+- **Arquivo fora da reserva para o item.** O `checkpoint.sh fora` compara o que a branch mudou
+  (contra o merge-base com a main, então o que veio da main não conta) com a união das reservas
+  abertas da raia, antes de cada commit de fatia e no fechamento. Fora → issue
+  `Robô: bloqueio — … [raia N]` e "Salvar e sair".
+- **Arquivos compartilhados:** `ESTADO.md`, `PLANO_DE_EXECUCAO.md`, `grafo.jsonl`, `HANDOFF.md`.
+  Não contam na reserva (`colisao`). As raias não editam os três de texto, e o `fora` os acusa
+  mesmo se alguém os reservar: o agente `estado-e-handoff`, por definição, edita ESTADO e plano, e
+  passava calado. O `/fechar` das raias grava o resumo no "Resumo desta branch" do quadro da
+  raia, e o integrador consolida. O `grafo.jsonl` é derivado: num conflito, se regera.
+- **Fatia parada por FORA sai da foto.** `checkpoint.sh guardar <issue>` a guarda em
+  `claude/robo-salvo-bloqueio-<issue>` antes do descarte. Na foto, ela voltava a cada turno e
+  abria o mesmo bloqueio todo dia.
+- **O fechamento não funde se a main andou** desde a revisão (`/tmp/robo-main-revisada` contra
+  `ls-remote main`). As janelas se sobrepõem (a rede da raia 3 cobre o B da raia 1), e o `sha=`
+  só protege o head do PR, não a main com que ele se junta.
+- **O que a reserva aceita** (ciclo 2 de revisão): `[` não é glob (rotas `[id]` do Next, 56 dos
+  206 arquivos de `portal/src`); `*` e `?` são, e viram "sem lista". Pasta nova sem `/` cujo
+  último nome não tem ponto é pasta. A raia pode trocar a linha "Migration mais nova" do
+  `ESTADO.md` e nada mais nele: o `Supabase/test/run.sh` do CI reprova PR com migration nova sem
+  ela. `.claude/memory/MEMORY.md` e `Business Plan/07_decisoes/README.md` são de acréscimo: não
+  se reservam e, num conflito, ficam as duas entradas. Perguntas e bloqueios se leem paginados
+  (`checkpoint.sh perguntas`), como as reservas.
+- **O PR leva no título só as reservas concluídas** (seção `## Concluída` no corpo da reserva,
+  escrita ao commitar a última fatia; o modo `reservas` a mostra `[CONCLUÍDA]`). Um comentário
+  não servia: nenhum leitor do script lê comentários.
+  Com todas as abertas no título, o merge de um dia fechava a reserva de um item pela metade, e
+  a raia perdia os arquivos dele no meio (ciclo 3 de revisão).
+- **Fatia feita = commit vivo com a linha `Reserva: #<r> fatia <k>`** (`checkpoint.sh fatias`).
+  "Algum commit parecido na história" marcava concluído item revertido, item refeito depois de
+  descartado, e fatia de nome comum ("regerar o grafo" casa 13 commits da main). Decisão do dono
+  que pede trabalho a mais vira fatia numerada nova na reserva. Decisão que desfaz o item marca
+  `## Descartada` e **o robô não reverte sozinho**: com fatia feita, a pergunta fica aberta, a
+  lista de commits vai ao dono e à "Fila do dono", e a raia não funde até ele desfazer. Três
+  versões de descarte automático acharam, cada uma, um jeito novo de deixar meio item na main
+  (fatia com vários commits, interrupção no meio, revert de PR inteiro).
+- **A reserva só fecha quando a consolidação dela está na main.** Fechada no merge do PR da
+  raia, com o PR do integrador ainda esperando o dono, o Plan das outras raias via o item
+  pendente no plano da main e sem reserva, e o refazia.
+- **Clone raso.** O container clona raso; o `/turno` e o integrador fazem `--unshallow` no
+  passo 0, e o `fora` também, senão uma branch que atravessa dias não tem merge-base com a main.
+- **Quadro compartilhado.** A linha `Merge automático` e a "Fila do dono" moram só no quadro da
+  raia 1. A chave é lida da main (`git grep -q '^Merge automático: LIGADO$' origin/main`), porque
+  é lá que o dono a troca. `git grep` não tem `-x`: com ele, o comando sai com erro, o
+  `&& echo ligado` nunca imprime, e LIGADO seria lido como DESLIGADO (medido em 02/12/2026).
+  A "Fila do dono" é a única seção que outras raias editam; num conflito, as duas linhas ficam.
+- **Perguntas e bloqueios levam a marca da raia.** Cada raia lê e responde só as suas; todas
+  entram no Plan de todas, porque uma pergunta bloqueia um item. O bloqueio de uma raia não para
+  o merge de outra. Issue sem marca é de antes das raias e vale para todas.
+- **Fechamento por raia.** Cada raia fecha a própria branch no próprio turno B, com o PR
+  próprio. O título traz a raia e as reservas (`#n`); é por ele que o integrador fecha a
+  reserva quando o PR entra na main. Antes da revisão, a branch é atualizada com a main: derivado
+  se regera, ESTADO/plano/"Fila do dono" mantêm as duas entradas, outro conflito → "sem merge".
+- **O integrador** (`.claude/commands/integrador.md`), às 04:30: atualiza com a main os PRs
+  abertos das raias (numa worktree à parte, porque o laço do integrador fotografa a branch dele),
+  fecha as reservas integradas, consolida ESTADO e plano num PR próprio e, com o merge automático
+  LIGADO, funde um PR de cada vez no SHA atual. Atualizar muda o SHA: a revisão e o CI da raia
+  deixam de valer para o head, e o integrador refaz a revisão antes de fundir.
+
 ## O que o robô NUNCA faz
 
 Aplicar migration em produção, republicar o n8n ou fazer deploy. O auto mode já recusou
@@ -151,5 +274,10 @@ Esses itens vão para a "Fila do dono" do QUADRO.
 - **Data e hora em UTC na máquina.** Toda hora sai de `checkpoint.sh - hora` e toda data de
   `date -d '3 hours ago' +%F`. `date` puro está proibido: na rede, às 21:30 de São Paulo, ele dá
   o dia seguinte (medido), e às 12:51 dá 15:51.
-- **Os orçamentos de 210/150 min são palpites.** A linha de calibração do QUADRO os mede. Ajuste
-  depois de 7 dias, com o número no commit.
+- **Os orçamentos de 210/150 min são palpites.** A linha de calibração dos quadros os mede.
+  Ajuste depois de 7 dias, com o número no commit.
+- **A janela de 30 min do integrador é apertada** para revisão (dois Opus) + CI (5–7 min). Na
+  parada dura, o PR do integrador fica aberto e o de amanhã continua nele. Se ele nunca fechar a
+  tempo, a 1ª semana mostra, e a hora sobe (sem passar das 05:10 da raia 3).
+- **O ignoreCommand da Vercel só é verificado depois do merge** (o `vercel.json` vale a partir da
+  main). Item aberto na "Fila do dono" do quadro até a verificação.
