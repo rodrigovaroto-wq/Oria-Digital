@@ -1,12 +1,28 @@
 # Prompts das tarefas agendadas do robô
 
 > Cole cada bloco, sem mudar nada, numa tarefa agendada que **abre uma sessão nova a cada
-> disparo**. Modelo: **Sonnet**. Aviso no celular ao terminar: **ligado**. Os horários são de
-> São Paulo.
+> disparo**. Modelo: **Sonnet** (`claude-sonnet-5-5`; o apelido "sonnet" é recusado na edição
+> da tarefa). Aviso no celular ao terminar: **ligado**. E-mail: **desligado**. Os horários são
+> de São Paulo (`CRON_TZ=America/Sao_Paulo`).
 >
-> Por que o prompt é curto: a regra mora no repositório (`.claude/commands/turno.md` e
-> `.claude/commands/fechamento-do-dia.md`) e chega revisada pela `main`. Um prompt longo, com
-> regra copiada, divergiria do repositório sem erro nenhum.
+> Por que o prompt é curto: a regra mora no repositório (`.claude/commands/turno.md`,
+> `.claude/commands/fechamento-do-dia.md` e `.claude/commands/integrador.md`) e chega revisada
+> pela `main`. Um prompt longo, com regra copiada, divergiria do repositório sem erro nenhum.
+
+**Uma conta = uma raia.** As três raias rodam ao mesmo tempo, em itens diferentes (ficha
+`robo-em-turnos`). Cada conta cria só as tarefas da sua raia:
+
+| Conta | Tarefas |
+|---|---|
+| Pessoal (raia 1) | Turno A 07:40 · Turno B 12:50 · Rede 18:40 |
+| Raia 2 | Turno A 10:10 · Turno B 15:20 · Rede 20:40 · **Integrador 04:30** |
+| Raia 3 | Turno A 05:10 · Turno B 10:20 · Rede 16:10 |
+
+Antes de criar as tarefas numa conta nova: conecte o GitHub; confirme que o app Claude do GitHub
+tem acesso a `rodrigovaroto-wq/Oria-Digital`; use um ambiente de nuvem com o repositório e a
+mesma rede do ambiente da conta pessoal.
+
+# Raia 1 — conta pessoal (já criadas; não mudam)
 
 ## Turno A — todo dia, 07:40
 
@@ -49,23 +65,106 @@ Se esse arquivo não existir na main, mande PushNotification
 "Oria: /fechamento-do-dia não está na main — robô parado" e encerre.
 ```
 
-## Em outra conta: reserva, não turno extra
+# Raia 2 — conta da montagem das raias
 
-O `/turno` tem horas-limite fixas: o A até 12:00 e o B até 15:50, com o fechamento até 17:40.
-Um turno disparado fora desses horários bate na hora-limite assim que começa. Por isso, outra
-conta **substitui** a conta pessoal nos mesmos horários. Ela não soma turnos.
+## Raia 2 — turno A, todo dia, 10:10
 
-1. **Na outra conta:**
-   - conecte o GitHub;
-   - confirme que o app Claude do GitHub tem acesso a `rodrigovaroto-wq/Oria-Digital`;
-   - use um ambiente de nuvem com a mesma rede do ambiente da conta pessoal.
-2. Crie as mesmas três tarefas, com os mesmos prompts e horários, **desligadas**.
-3. Quando o limite da conta pessoal acabar:
-   1. desligue as três tarefas dela;
-   2. ligue as da reserva.
+```text
+Você é o robô do Oria Digital, raia 2, turno A, disparado por tarefa agendada do dono.
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-2); abrir e comentar issues em
+rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
+.claude/commands/fechamento-do-dia.md.
+Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
+Siga-o com o argumento 2A, do início ao fim. Ninguém está olhando a tela.
+Se esse arquivo não existir na main, mande PushNotification
+"Oria: /turno não está na main — robô parado" e encerre.
+```
 
-   **Nunca deixe as duas ligadas.** As duas disparam no mesmo minuto, nenhuma vê a foto da
-   outra, e as duas entram na mesma branch. As fotos se sobrescrevem no espelho, e a que tiver o
-   push recusado para sem subir o commit dela: trabalho perdido, não só um turno.
-4. Para turnos extras de verdade, é preciso mudar antes as tabelas de horário do `/turno`
-   (passo 4) e do `/fechamento-do-dia`, por PR. Nunca pelo prompt.
+## Raia 2 — turno B, todo dia, 15:20
+
+```text
+Você é o robô do Oria Digital, raia 2, turno B, disparado por tarefa agendada do dono.
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-2); abrir e comentar issues em
+rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
+.claude/commands/fechamento-do-dia.md.
+Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
+Siga-o com o argumento 2B, do início ao fim, incluindo o fechamento do dia que ele manda
+rodar. Ninguém está olhando a tela.
+Se esse arquivo não existir na main, mande PushNotification
+"Oria: /turno não está na main — robô parado" e encerre.
+```
+
+## Raia 2 — rede do fechamento, todo dia, 20:40
+
+```text
+Você é o robô do Oria Digital, raia 2, rede do fechamento, disparada por tarefa agendada do dono.
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-2); abrir e comentar issues em
+rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
+.claude/commands/fechamento-do-dia.md.
+Atualize a main (git fetch origin main) e leia .claude/commands/fechamento-do-dia.md da
+origin/main. Siga-o com o argumento 2, do passo 0, como a rede da raia 2. Na maioria dos dias não há nada a
+fechar: encerre em silêncio.
+Se esse arquivo não existir na main, mande PushNotification
+"Oria: /fechamento-do-dia não está na main — robô parado" e encerre.
+```
+
+## Integrador — todo dia, 04:30 (só na conta da raia 2)
+
+```text
+Você é o integrador do robô do Oria Digital, disparado por tarefa agendada do dono.
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-integrador), sem force; abrir, comentar e fechar issues em
+rodrigovaroto-wq/Oria-Digital; e merge só nas condições de .claude/commands/integrador.md.
+Atualize a main (git fetch origin main) e leia .claude/commands/integrador.md da origin/main.
+Siga-o do início ao fim. Ninguém está olhando a tela. Pare às 05:00 de São Paulo.
+Se esse arquivo não existir na main, mande PushNotification
+"Oria: /integrador não está na main — robô parado" e encerre.
+```
+
+# Raia 3 — terceira conta
+
+## Raia 3 — turno A, todo dia, 05:10
+
+```text
+Você é o robô do Oria Digital, raia 3, turno A, disparado por tarefa agendada do dono.
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-3); abrir e comentar issues em
+rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
+.claude/commands/fechamento-do-dia.md.
+Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
+Siga-o com o argumento 3A, do início ao fim. Ninguém está olhando a tela.
+Se esse arquivo não existir na main, mande PushNotification
+"Oria: /turno não está na main — robô parado" e encerre.
+```
+
+## Raia 3 — turno B, todo dia, 10:20
+
+```text
+Você é o robô do Oria Digital, raia 3, turno B, disparado por tarefa agendada do dono.
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-3); abrir e comentar issues em
+rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
+.claude/commands/fechamento-do-dia.md.
+Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
+Siga-o com o argumento 3B, do início ao fim, incluindo o fechamento do dia que ele manda
+rodar. Ninguém está olhando a tela.
+Se esse arquivo não existir na main, mande PushNotification
+"Oria: /turno não está na main — robô parado" e encerre.
+```
+
+## Raia 3 — rede do fechamento, todo dia, 16:10
+
+```text
+Você é o robô do Oria Digital, raia 3, rede do fechamento, disparada por tarefa agendada do dono.
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-3); abrir e comentar issues em
+rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
+.claude/commands/fechamento-do-dia.md.
+Atualize a main (git fetch origin main) e leia .claude/commands/fechamento-do-dia.md da
+origin/main. Siga-o com o argumento 3, do passo 0, como a rede da raia 3. Na maioria dos dias não há nada a
+fechar: encerre em silêncio.
+Se esse arquivo não existir na main, mande PushNotification
+"Oria: /fechamento-do-dia não está na main — robô parado" e encerre.
+```
+
+## Turnos extras e horários novos
+
+Os horários são derivados do início de cada turno e estão nas tabelas do `/turno` e do
+`/fechamento-do-dia`. Para mudar um horário, mude as tabelas por PR, e só então a tarefa. Nunca
+pelo prompt: um turno disparado fora do horário da tabela bate na hora-limite assim que começa.
