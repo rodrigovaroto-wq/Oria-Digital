@@ -13,7 +13,7 @@ Primeiro turno do robô: ler os "Próximos 2 passos" no topo do
 
 <!-- Formato: - **#<issue>** (AAAA-MM-DD, turno) — pergunta curta. Bloqueia: <item>.
      Só um espelho para leitura humana: a fonte é a lista de issues abertas com título
-     "Robô:", que o passo 0.6 do /turno lê. Uma pergunta apagada daqui não some de lá. -->
+     "Robô:", que o passo 0.7 do /turno lê. Uma pergunta apagada daqui não some de lá. -->
 
 Nenhuma.
 
@@ -25,7 +25,14 @@ Nenhuma.
 
 <!-- Formato: - [ ] AAAA-MM-DD — o que fazer, em ordem, e o commit/PR de origem. -->
 
-Nada pendente.
+- [ ] 2026-12-02 — GitHub, Settings → General → Pull Requests: ligar "Automatically delete
+      head branches". Medido desligado (`delete_branch_on_merge: false`). Sem isso, cada dia
+      fundido deixa uma `claude/robo-AAAA-MM-DD`, que o proxy não deixa o robô apagar.
+- [ ] 2026-12-02 — Vercel, projeto do portal, Settings → Git → Ignored Build Step (Custom):
+      `if [ "$VERCEL_GIT_COMMIT_REF" = "claude/robo-salvo" ]; then exit 0; else exit 1; fi`.
+      Sem isso, cada foto de 10 min gera um deploy de Preview (~60 por dia).
+- [ ] 2026-12-02 — GitHub, Branches: apagar `claude/robo-teste-proxy`, que sobrou de um teste
+      e o proxy não deixa apagar daqui. O robô já a ignora; é só limpeza.
 
 ## Calibração (uma linha por turno)
 

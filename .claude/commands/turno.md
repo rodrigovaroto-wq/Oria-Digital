@@ -35,9 +35,10 @@ de uma resposta dele. **Não pare para perguntar nada no chat**: siga o passo 3.
      3. Notifique.
 4. **Saída que começa com `CHECKPOINT PAROU`** é defeito. Leia o motivo, notifique e faça o
    "Salvar e sair". Não improvise em volta.
-5. **Data:** use `date +%F`. A máquina está em UTC. Os horários do robô (07:40 a 21:30 de São
-   Paulo = 10:40 a 00:30 UTC) caem na mesma data, exceto os 30 minutos finais da rede, que ela
-   nunca usa para criar branch.
+5. **Data:** sempre `date -d '3 hours ago' +%F`, a data de São Paulo (UTC−3, sem horário de
+   verão desde 2019). Nunca use `date +%F` puro: a máquina está em UTC, e às 21:30 de São Paulo
+   já é o dia seguinte em UTC. Na versão anterior, a rede gravava "dia sem merge" com a data de
+   amanhã, e a rede do dia seguinte encerrava calada.
 
 ## 0. Ponto de partida (antes de qualquer outra coisa)
 
@@ -55,7 +56,7 @@ git fetch -q origin main
    | Saída | Faça |
    |---|---|
    | `BATIMENTO nenhum` ou 15 min ou mais | Siga |
-   | Menos de 15 min | Outro turno está vivo. Notifique e encerre |
+   | Menos de 15 min | Outro turno está vivo. Marque `send_later` de 10 min e confira de novo, no máximo 2 vezes. Ainda vivo → notifique e encerre |
    | `CHECKPOINT PAROU` | Regra 4. Erro nunca conta como "sem batimento" |
 
 2. **Branch do dia.** Liste as branches de trabalho. São só as que têm data no nome,
@@ -87,7 +88,7 @@ git fetch -q origin main
 
    Decida assim:
    - Uma ativa → `git fetch -q origin <ela> && git switch -C <ela> FETCH_HEAD`.
-   - Nenhuma ativa → `git switch -C claude/robo-$(date +%F) origin/main`.
+   - Nenhuma ativa → `git switch -C claude/robo-$(date -d '3 hours ago' +%F) origin/main`.
    - Mais de uma → é defeito do próprio robô. Pare e notifique.
 
    O dono autoriza push nas branches `claude/robo-*`, inclusive no espelho `claude/robo-salvo`.
@@ -257,8 +258,12 @@ echo $(( ($(date +%s) - $(cat /tmp/robo-inicio)) / 60 ))
    - Fatia não começa se faltarem menos de 30 minutos para a hora-limite.
    - **A hora-limite é dura.** Chegou nela, vá para o "Depois" mesmo com fatia aberta. A fatia
      segue na foto, e o próximo turno a restaura.
-   - A janela de 5 h do turno A vai até 12:40 e a do B até 17:50. O B, às 12:50, vê o
-     batimento do A com 40 minutos ou mais.
+   - A janela de 5 h do turno A vai até 12:40 e a do B até 17:50.
+   - **Turno A: nenhum despacho de agente (revisor, Plan) começa depois das 11:30.** Um despacho
+     longo passa por cima da hora-limite, que só é conferida entre os passos.
+   - O batimento tem limiar de 15 min, mais que os 10 min entre as janelas. Se o A estourar, o B
+     encontra a foto dele com menos de 15 min às 12:50. Por isso, no passo 0.1, o B espera
+     antes de desistir.
    - Os números são o ponto de partida de 02/12/2026. Ajuste-os pela calibração do QUADRO
      depois de 7 dias, e registre o motivo no commit.
 2. **Salvar e sair.** Vale para o fim do turno A, para as regras 3 e 4, e para a parada do

@@ -45,14 +45,16 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 
 - **O proxy git aceita push em branch `claude/robo-*`.** Testado com uma branch descartável.
 - **O proxy não deixa apagar branch.** `git push --delete` e `DELETE git/refs` voltam com 403.
-  Por isso o robô nunca apaga branch: a branch do dia some com a opção "Automatically delete
-  head branches" do GitHub, e o turno reconhece uma branch concluída pelo PR fundido com a
-  mesma ponta.
+  Por isso o robô nunca apaga branch. Quem apaga é a opção "Automatically delete head branches"
+  do GitHub, que estava **desligada** em 02/12/2026 (`delete_branch_on_merge: false`) e está na
+  fila do dono. Enquanto ela estiver desligada, cada dia fundido deixa uma branch, e o turno a
+  reconhece como concluída pelo PR fundido com a mesma ponta: 2 chamadas `gh api` a mais por
+  branch velha, por turno.
 - **O proxy não aceita ref fora de `refs/heads`** (403). Por isso a foto vai para uma branch.
 - **Issue, comentário, fechar e abrir PR e merge passam pelo proxy.** Testado com pedidos
   inválidos, que voltam com 422/404 e não com 403.
 - **Tarefa em segundo plano morre no limite de tempo do harness:** 30 min por padrão, 2 h no
-  máximo. Por isso o laço do checkpoint roda com `timeout: 7200000`, sai sozinho aos 105 min
+  máximo. Por isso o laço do checkpoint roda com `timeout: 7200000`, sai sozinho antes de passar de 105 min (com fotos de 600 s, aos 100)
   pedindo para ser religado, e o turno religa sempre que a tarefa termina.
 - **A Vercel faz um Preview a cada push em qualquer branch.** Seriam ~60 previews por dia só
   das fotos. A Vercel precisa ignorar o espelho (Ignored Build Step para `claude/robo-salvo`).

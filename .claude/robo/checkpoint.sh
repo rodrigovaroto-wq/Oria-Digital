@@ -23,7 +23,7 @@
 # há sessão viva, e o turno que chega para. Custo: um deploy de Preview da Vercel por foto, a
 # menos que o dono configure a Vercel para ignorar o espelho (ver a ficha `robo-em-turnos`).
 #
-# POR QUE O LAÇO SAI SOZINHO AOS 105 MIN. Tarefa em segundo plano neste harness morre no limite
+# POR QUE O LAÇO SAI SOZINHO ANTES DE 105 MIN (com 600 s, aos 100). Tarefa em segundo plano neste harness morre no limite
 # de tempo (padrão 30 min, máximo 2 h) — e morta, ela não diz nada além da última foto. Saindo
 # antes, com uma linha que manda religar, o turno sabe o que fazer (regra 7).
 set -u
@@ -87,8 +87,11 @@ case "$modo" in
     while true; do
       sleep "$intervalo"
       fotografar
-      if [ $(( $(date +%s) - inicio )) -ge "$duracao" ]; then
-        echo "CHECKPOINT RELIGAR: o laço completou $((duracao / 60)) min — religue-o agora"
+      # Sai se a PRÓXIMA volta passaria da duração: a 1ª versão conferia depois e saía uma volta
+      # tarde (6600 s com 6300 pedidos, medido pelo revisor), comendo a folga até as 2 h.
+      decorrido=$(( $(date +%s) - inicio ))
+      if [ $(( decorrido + intervalo )) -gt "$duracao" ]; then
+        echo "CHECKPOINT RELIGAR: o laço rodou $((decorrido / 60)) min — religue-o agora"
         exit 6
       fi
     done

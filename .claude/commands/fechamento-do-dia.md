@@ -22,7 +22,8 @@ Sempre que a tarefa dele terminar, siga o passo 0.5 do `/turno`.
 
 - A janela do turno B termina às 17:50. A parada das 17:40 deixa 10 minutos para salvar.
 - O `send_later` do CI nunca é marcado para depois da parada dura.
-- A rede das 18:40 vê o batimento do B com 60 minutos ou mais.
+- A rede das 18:40 vê o batimento do B com 50 minutos ou mais. A última foto sai no "Salvar e
+  sair", entre 17:40 e 17:50.
 - O caminho "sem merge" **sempre fecha o PR**. O turno A de amanhã também fecha um PR
   esquecido. Assim, PR aberto nunca atravessa a noite.
 
@@ -50,7 +51,7 @@ branch quando não há nenhuma.
 3. O dia já fechou sem merge? Então encerre sem notificar:
 
    ```bash
-   grep -F "dia sem merge $(date +%F)" .claude/robo/QUADRO.md
+   grep -F "dia sem merge $(date -d '3 hours ago' +%F)" .claude/robo/QUADRO.md
    ```
 
 4. Restaure (`/turno` passo 0.4) e ligue o checkpoint (`/turno` passo 0.5).
@@ -155,7 +156,7 @@ rede ou ciclo 3 com achados:
    gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> -f state=closed
    ```
 
-2. Escreva no QUADRO `dia sem merge AAAA-MM-DD — <motivo>`, com a data de `date +%F`. O
+2. Escreva no QUADRO `dia sem merge AAAA-MM-DD — <motivo>`, com a data de São Paulo, `date -d '3 hours ago' +%F` (regra 5 do `/turno`). O
    registro faz a rede das 18:40 não repetir o dia.
 3. Faça o "Salvar e sair" (`/turno` passo 4.2). Se o push for recusado, a regra 3 manda.
 4. `PushNotification`: "Oria: dia sem merge — <motivo curto>. Detalhe no QUADRO."
@@ -164,9 +165,9 @@ rede ou ciclo 3 com achados:
 ## 6. Depois do merge
 
 1. **Pare o checkpoint** (`TaskStop`). Não commite mais nada na branch.
-2. A branch some sozinha com "Automatically delete head branches" no GitHub. O robô não a
-   apaga, porque o proxy recusa. Se ela ficar, o próximo turno a reconhece como concluída
-   pelo PR fundido com a mesma ponta.
+2. O robô não apaga a branch, porque o proxy recusa. Ela some sozinha se o dono tiver ligado
+   "Automatically delete head branches" no GitHub. Se ela ficar, o próximo turno a reconhece
+   como concluída pelo PR fundido com a mesma ponta.
 3. Avise o dono só se houver fila nova:
    - A fila do dono no QUADRO tem item novo? Então `PushNotification`, que pode ser a única do
      dia: "Oria: PR #N na main. À mão: aplicar 0305 em produção."
