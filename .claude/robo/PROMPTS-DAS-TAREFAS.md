@@ -64,7 +64,8 @@ conta **substitui** a conta pessoal nos mesmos horários. Ela não soma turnos.
    1. desligue as três tarefas dela;
    2. ligue as da reserva.
 
-   Nunca deixe as duas ligadas. O robô tem uma branch só: o turno que encontra foto de menos
-   de 15 min no espelho para e notifica. Os dados ficam íntegros, mas o turno é desperdiçado.
+   **Nunca deixe as duas ligadas.** As duas disparam no mesmo minuto, nenhuma vê a foto da
+   outra, e as duas entram na mesma branch. As fotos se sobrescrevem no espelho, e a que tiver o
+   push recusado para sem subir o commit dela: trabalho perdido, não só um turno.
 4. Para turnos extras de verdade, é preciso mudar antes as tabelas de horário do `/turno`
    (passo 4) e do `/fechamento-do-dia`, por PR. Nunca pelo prompt.

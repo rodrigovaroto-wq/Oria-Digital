@@ -20,6 +20,8 @@ Sempre que a tarefa dele terminar, siga o passo 0.5 do `/turno`.
 | Turno B | 17:00 | 17:40 | "Salvar e sair". **Não feche o PR**: a rede assume |
 | Rede das 18:40 | 20:45 | 21:30 | Caminho "sem merge" (passo 5) |
 
+- **A hora vem do script**, nunca de `date` puro, porque a máquina está em UTC:
+  `bash .claude/robo/checkpoint.sh - hora <HH:MM>` responde `PASSOU` ou `FALTAM n min`.
 - A janela do turno B termina às 17:50. A parada das 17:40 deixa 10 minutos para salvar.
 - O `send_later` do CI nunca é marcado para depois da parada dura.
 - A rede das 18:40 vê o batimento do B com 50 minutos ou mais. A última foto sai no "Salvar e
@@ -45,7 +47,8 @@ branch quando não há nenhuma.
 
 1. `date +%s > /tmp/robo-inicio` e o batimento (`/turno` passo 0.1).
    - Menos de 15 min → o turno B passou da parada dura. Notifique e encerre.
-2. Liste e classifique as branches como no `/turno` passo 0.2.
+2. Liste e classifique as branches como no `/turno` passo 0.2. Sem `LISTA-OK`, é erro: pare e
+   notifique. Erro não é "nenhuma".
    - **Nenhuma ativa → encerre sem notificar, sem criar nada.**
    - Uma ativa → entre nela e prove o push (`/turno` passos 0.2 e 0.3).
 3. O dia já fechou sem merge? Então encerre sem notificar:
@@ -68,7 +71,9 @@ com PR aberto: o texto do PR não prova que a revisão rodou.
    test -z "$(git status --porcelain)" && test "$(git ls-remote origin "refs/heads/$(git branch --show-current)" | cut -f1)" = "$(git rev-parse HEAD)" && echo branch-pronta
    ```
 
-   Sem `branch-pronta` → volte ao passo 0.
+   Sem `branch-pronta`: commite e empurre o que sobrou (um derivado regerado, por exemplo) ou
+   descarte-o, e repita este 1.1. **Nunca volte ao batimento do passo 0.** Ele leria a foto do
+   seu próprio laço e encerraria a sessão com um motivo falso.
 2. Rode os portões do fechamento: `sed -n '/^## 5/,/^## 6/p' .claude/commands/fechar.md`.
    Qualquer saída diferente de zero → corrija como fatia (commit + `git push`) e volte ao
    passo 1.1.
@@ -88,13 +93,17 @@ com PR aberto: o texto do PR não prova que a revisão rodou.
    Despache de novo. Na segunda falha, siga o caminho "sem merge".
 4. **O executor não filtra achado.** Se você acha que um achado é falso, despache um terceiro
    revisor Opus com o achado e o diff. O achado só sai da lista se esse revisor confirmar, por
-   escrito, que é falso.
+   escrito, que é falso. Nesse caso, a saída literal que vai para o PR inclui a do terceiro
+   revisor, e a caixa dos revisores no passo 5 conta esse achado como zero.
 5. **Zero achados de qualquer severidade, inclusive BAIXO.** É a decisão do dono de 02/12/2026.
    - Houve achado → corrija cada um como fatia (commit + `git push`) e **volte ao passo 1**,
      que roda os portões de novo.
    - No máximo 3 ciclos. Terceiro ciclo com achado → caminho "sem merge", com os achados no
      QUADRO.
 6. Guarde a saída literal dos revisores do ciclo que deu zero. Ela vai no PR.
+7. **Bloqueio aberto pelo turno.** Se existir issue aberta com título começando por
+   `Robô: bloqueio —`, siga o caminho "sem merge". Essas issues vêm do "pare e relate" do
+   `/turno`, e a decisão nelas é do dono: o fechamento não corrige por cima dele.
 
 ## 3. Abrir o PR
 
@@ -109,6 +118,14 @@ Um PR fechado de um dia sem merge não se reabre: abra um novo.
 ## 4. CI
 
 Siga `.claude/commands/autopilot.md` **etapa 6**: `send_later`, e verde pelo nome de cada job.
+Para ler o CI, **use `gh api`**, não `pull_request_read`. Não é certo que a sessão agendada tenha
+essa ferramenta:
+
+```bash
+gh api "repos/rodrigovaroto-wq/Oria-Digital/commits/$(cat /tmp/robo-revisado)/check-runs?per_page=100" --jq '.check_runs[] | "\(.name) \(.status) \(.conclusion)"'
+gh api "repos/rodrigovaroto-wq/Oria-Digital/commits/$(cat /tmp/robo-revisado)/status" --jq '.state'
+```
+
 Três diferenças:
 - O `send_later` respeita a parada dura da tabela do Relógio.
 - "Relate e pare" de lá vira o caminho "sem merge" daqui.
@@ -116,7 +133,8 @@ Três diferenças:
   revisão e os portões valem só para o SHA em que rodaram.
 
 **Despertou e `/tmp/robo-revisado` não existe** (o container foi trocado)? Siga o bloco **"Rede
-das 18:40"** do passo 0, mesmo sendo o turno B. O bloco do turno B supõe que você já está na
+das 18:40"** do passo 0, mesmo sendo o turno B, **pulando o item 1 (batimento)**. A foto mais
+recente é do seu próprio laço, que morreu com o container. O bloco do turno B supõe que você já está na
 branch do robô, mas um container novo começa na branch do harness. Ali, a revisão de
 `origin/main...HEAD` sairia vazia e daria um falso `ACHADOS: 0`.
 Nunca recrie esse arquivo com `git rev-parse HEAD`: ele registra o que foi revisado, não o que
@@ -136,9 +154,27 @@ está no HEAD.
 2. **As caixas.**
    - [ ] Cada job de `suites.yml` com `success` pelo nome; Sonar `success`; `get_status`
          `success`. Tudo no SHA de `/tmp/robo-revisado`
-   - [ ] Os dois revisores do último ciclo, sobre esse SHA, deram `ACHADOS: 0`
+   - [ ] Os dois revisores do último ciclo, sobre esse SHA, deram `ACHADOS: 0`, ou cada achado
+         foi declarado falso por escrito por um terceiro revisor (passo 2.4)
+   - [ ] Nenhuma issue `Robô: bloqueio —` aberta (passo 2.7)
    - [ ] Os portões do passo 1.2 deram saída zero nesse SHA
-3. **O merge, numa chamada só**, porque o estado do shell não passa de uma chamada para a outra.
+3. **Merge automático ligado?** Enquanto o dono não ligar, o robô para no PR verde:
+
+   ```bash
+   grep -qx 'Merge automático: LIGADO' .claude/robo/QUADRO.md && echo ligado
+   ```
+
+   - Sem `ligado` → não faça o merge.
+     1. Escreva no QUADRO a linha `Aguardando aprovação do dono: PR #N`.
+     2. Faça o "Salvar e sair".
+     3. `PushNotification`: "Oria: PR #N verde e revisado (ACHADOS: 0). Faça o merge pelo
+        app do GitHub."
+     4. Encerre.
+
+     O PR fica aberto. O turno seguinte não o fecha e não trabalha até o dono fazer o merge
+     (passo 0.6 do `/turno`).
+   - Com `ligado` → siga.
+4. **O merge, numa chamada só**, porque o estado do shell não passa de uma chamada para a outra.
    Ele confere `head.sha` do PR contra o revisado e funde com `sha=`, e o GitHub recusa com
    409 se o head mudou no meio:
 
@@ -147,7 +183,7 @@ está no HEAD.
    ```
 
    Use `merge`, não `squash`: só o commit de merge preserva uma fatia por commit (regra 6).
-4. **Confira:** `gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> --jq .merged` precisa
+5. **Confira:** `gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> --jq .merged` precisa
    imprimir `true`.
 
 **Caminho "sem merge"** — vale para qualquer caixa falsa, chamada que falhou, parada dura da

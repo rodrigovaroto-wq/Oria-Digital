@@ -4,6 +4,14 @@
 > propósito: o histórico está no git e no `ESTADO.md`. Aqui fica só o que o próximo turno precisa
 > para não reconstruir nada.
 
+## Merge
+
+Merge automático: DESLIGADO
+
+<!-- Primeiros dias supervisionados (decisão do dono, 02/12/2026): o fechamento para no PR verde e
+     o dono faz o merge. Para ligar, troque a linha acima por exatamente
+     "Merge automático: LIGADO" — é o que o passo 5.3 do /fechamento-do-dia confere. -->
+
 ## Próximo passo exato
 
 Primeiro turno do robô: ler os "Próximos 2 passos" no topo do
@@ -25,9 +33,6 @@ Nenhuma.
 
 <!-- Formato: - [ ] AAAA-MM-DD — o que fazer, em ordem, e o commit/PR de origem. -->
 
-- [ ] 2026-12-02 — GitHub, Settings → General → Pull Requests: ligar "Automatically delete
-      head branches". Medido desligado (`delete_branch_on_merge: false`). Sem isso, cada dia
-      fundido deixa uma `claude/robo-AAAA-MM-DD`, que o proxy não deixa o robô apagar.
 - [ ] 2026-12-02 — Vercel, projeto do portal, Settings → Git → Ignored Build Step (Custom):
       `if [ "$VERCEL_GIT_COMMIT_REF" = "claude/robo-salvo" ]; then exit 0; else exit 1; fi`.
       Sem isso, cada foto de 10 min gera um deploy de Preview (~60 por dia).

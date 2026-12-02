@@ -35,10 +35,13 @@ de uma resposta dele. **Não pare para perguntar nada no chat**: siga o passo 3.
      3. Notifique.
 4. **Saída que começa com `CHECKPOINT PAROU`** é defeito. Leia o motivo, notifique e faça o
    "Salvar e sair". Não improvise em volta.
-5. **Data:** sempre `date -d '3 hours ago' +%F`, a data de São Paulo (UTC−3, sem horário de
-   verão desde 2019). Nunca use `date +%F` puro: a máquina está em UTC, e às 21:30 de São Paulo
-   já é o dia seguinte em UTC. Na versão anterior, a rede gravava "dia sem merge" com a data de
-   amanhã, e a rede do dia seguinte encerrava calada.
+5. **Data e hora são de São Paulo, e saem do script.** A máquina está em UTC.
+   - A hora, e se uma hora-limite já passou: `bash .claude/robo/checkpoint.sh - hora <HH:MM>`.
+     Ele responde `PASSOU` ou `FALTAM n min`. Nunca use `date` puro para comparar com horário:
+     às 12:51 de São Paulo ele dá 15:51.
+   - A data: `date -d '3 hours ago' +%F` (UTC−3, sem horário de verão desde 2019). Nunca use
+     `date +%F` puro: às 21:30 de São Paulo já é o dia seguinte em UTC, e a rede gravava "dia
+     sem merge" com a data de amanhã.
 
 ## 0. Ponto de partida (antes de qualquer outra coisa)
 
@@ -66,11 +69,11 @@ git fetch -q origin main
    robô.
 
    ```bash
-   prefixo=claude/robo-
-   gh api "repos/rodrigovaroto-wq/Oria-Digital/git/matching-refs/heads/$prefixo" --jq '.[].ref' | sed 's#^refs/heads/##' | grep -E '^claude/robo-[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+   bash .claude/robo/checkpoint.sh - lista
    ```
 
-   `grep` sem linha nenhuma sai com código 1. Isso quer dizer "nenhuma branch", e não erro.
+   O script imprime as branches e termina com `LISTA-OK`. Sem `LISTA-OK` (falha do `gh`), pare
+   e notifique. Erro nunca conta como "nenhuma".
 
    Para cada uma, veja se já foi integrada. Pergunte ao GitHub, não ao clone, que é raso:
 
@@ -118,7 +121,7 @@ git fetch -q origin main
 
    | Quem | Hora-limite do laço |
    |---|---|
-   | Turno A | 12:10 |
+   | Turno A | 12:30 |
    | Turno B, inclusive o fechamento | 17:45 |
    | Rede | 21:35 |
 
@@ -138,8 +141,13 @@ git fetch -q origin main
    **Antes de cada despacho de agente** (Plan, especialista, revisor), pare o laço e religue-o.
    Ele só é religado com a sessão livre, e um despacho de 40 min o deixaria sem foto no meio
    do despacho.
-6. **PR esquecido.** Um PR aberto na branch do robô faria cada push de fatia disparar os 8
-   checks. Feche-o:
+6. **PR aberto na branch do robô.**
+   - **O QUADRO tem `Aguardando aprovação do dono: PR #<n>`, e esse PR segue aberto?** É o
+     merge supervisionado (passo 5.3 do fechamento). Não feche o PR e não trabalhe nesta
+     branch: cada push mudaria o que o dono está aprovando. Mande `PushNotification`: "Oria:
+     PR #<n> aguardando seu merge; robô parado até lá", pare o checkpoint e encerre.
+   - **Senão, é PR esquecido.** Aberto, ele faria cada push de fatia disparar os 8 checks.
+     Feche-o:
 
    ```bash
    gh api 'repos/rodrigovaroto-wq/Oria-Digital/pulls?state=open&head=rodrigovaroto-wq:<ela>' --jq '.[].number'
@@ -204,8 +212,9 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
 - **Não faça `git fetch` da branch do robô** depois do passo 0. Os pushes seguem as regras 2 e 3.
 - **"Pare e relate" da etapa 3 de lá** (3º ciclo de revisão ainda com CRÍTICO/ALTO) vira o
   seguinte:
-  1. Abra uma pergunta ao dono (passo 3), com os achados e as alternativas: corrigir de outro
-     jeito, reverter as fatias do item, ou o dono decidir.
+  1. Abra uma pergunta ao dono (passo 3), com o título começando por `Robô: bloqueio —`, os
+     achados e as alternativas: corrigir de outro jeito, reverter as fatias do item, ou o dono
+     decidir. Enquanto ela estiver aberta, o fechamento não faz merge.
   2. Registre o item como bloqueado no QUADRO.
   3. Faça o "Salvar e sair" (passo 4.2).
 
@@ -288,9 +297,10 @@ echo $(( ($(date +%s) - $(cat /tmp/robo-inicio)) / 60 ))
    - A janela de 5 h do turno A vai até 12:40 e a do B até 17:50.
    - **Turno A: nenhum despacho de agente (revisor, Plan) começa depois das 11:30.** Um despacho
      longo passa por cima da hora-limite, que só é conferida entre os passos.
-   - O batimento tem limiar de 15 min, mais que os 10 min entre as janelas. Se o A estourar, o B
-     encontra a foto dele com menos de 15 min às 12:50. Por isso, no passo 0.1, o B espera
-     antes de desistir.
+   - **Para conferir a hora-limite:** `bash .claude/robo/checkpoint.sh - hora <HH:MM>` (regra 5).
+   - O laço do A morre às 12:30. Se o A for cortado, o B vê às 12:50 um batimento de 20 min ou
+     mais e entra. Se o A ainda estiver salvando, a foto `uma` dele é recente, e o B espera
+     (passo 0.1) antes de desistir.
    - Os números são o ponto de partida de 02/12/2026. Ajuste-os pela calibração do QUADRO
      depois de 7 dias, e registre o motivo no commit.
 2. **Salvar e sair.** Vale para o fim do turno A, para as regras 3 e 4, e para a parada do

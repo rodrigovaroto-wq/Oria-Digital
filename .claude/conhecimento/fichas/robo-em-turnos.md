@@ -16,9 +16,9 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 
 ## Decisões do dono (02/12/2026, na conversa)
 
-- **A conta pessoal roda as tarefas agendadas.** O dono vai criar tarefas também em outras
-  contas, com os prompts de `.claude/robo/PROMPTS-DAS-TAREFAS.md`, em horários que não se
-  sobreponham, porque a branch do robô é uma só.
+- **A conta pessoal roda as tarefas agendadas.** Outras contas são **reserva nos mesmos
+  horários**, nunca ligadas ao mesmo tempo que a pessoal. Os prompts estão em
+  `.claude/robo/PROMPTS-DAS-TAREFAS.md`. As horas-limite são fixas, e a branch do robô é uma só.
 - **Todos os dias, inclusive fim de semana:**
 
   | Hora (São Paulo) | O que roda |
@@ -34,6 +34,11 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   é **zero achados de qualquer severidade**. É mais duro que o `/autopilot`, que aceita
   MÉDIO/BAIXO nomeados no PR.
 - **Commit de tudo a cada 10 minutos**, em todos os turnos.
+- **Primeiros dias supervisionados** (decisão do dono, 02/12/2026, depois de 6 ciclos de
+  revisão que não convergiram a zero): o fechamento para no PR verde e o dono faz o merge. A
+  chave é a linha `Merge automático: DESLIGADO|LIGADO` do QUADRO. O dono liga depois de um ou
+  dois dias limpos. Este PR de montagem entrou na main com os achados médios e baixos do
+  último ciclo listados nele, por exceção do dono ao critério de zero achados.
 - **Issues:** o robô pode abrir e comentar issues neste repositório para perguntar.
 - **Allowlist de `.claude/settings.json`:** autorizada pelo dono. Ela é **ampla de propósito**:
   `Bash(node:*)` e `Bash(git:*)` liberam qualquer coisa que esses dois executem, inclusive
@@ -46,19 +51,20 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **O proxy git aceita push em branch `claude/robo-*`.** Testado com uma branch descartável.
 - **O proxy não deixa apagar branch.** `git push --delete` e `DELETE git/refs` voltam com 403.
   Por isso o robô nunca apaga branch. Quem apaga é a opção "Automatically delete head branches"
-  do GitHub, que estava **desligada** em 02/12/2026 (`delete_branch_on_merge: false`) e está na
-  fila do dono. Enquanto ela estiver desligada, cada dia fundido deixa uma branch, e o turno a
+  do GitHub. O dono a ligou em 02/12/2026 (medido depois: `delete_branch_on_merge: true`). Se
+  ela for desligada, cada dia fundido deixa uma branch, e o turno a
   reconhece como concluída pelo PR fundido com a mesma ponta: 2 chamadas `gh api` a mais por
   branch velha, por turno.
 - **O proxy não aceita ref fora de `refs/heads`** (403). Por isso a foto vai para uma branch.
 - **Issue, comentário, fechar e abrir PR e merge passam pelo proxy.** Testado com pedidos
   inválidos, que voltam com 422/404 e não com 403.
-- **O laço recebe a hora-limite do turno** (A 12:10, B 17:45, rede 21:35) e sai calado depois
-  dela. Sem isso, um turno cortado pelo limite de uso deixava o laço vivo até 105 min depois, e o
+- **O laço recebe a hora-limite do turno** (A 12:30, B 17:45, rede 21:35) e sai calado depois
+  dela. Sem isso, um turno cortado pelo limite de uso deixava o laço vivo por até 110 min depois do último religamento (6600 s na versão de
+  então), e o
   turno seguinte lia "batimento 9 min" e desistia (revisor, ciclo 5). O laço também é religado
   antes de cada despacho de agente, porque só pode ser religado com a sessão livre.
 - **Tarefa em segundo plano morre no limite de tempo do harness:** 30 min por padrão, 2 h no
-  máximo. Por isso o laço do checkpoint roda com `timeout: 7200000`, sai sozinho antes de passar de 105 min (com fotos de 600 s, aos 100)
+  máximo. Por isso o laço do checkpoint roda com `timeout: 7200000`, sai sozinho antes de passar de 6300 s (com fotos de 600 s, aos 100 min)
   pedindo para ser religado, e o turno religa sempre que a tarefa termina.
 - **A Vercel faz um Preview a cada push em qualquer branch.** Seriam ~60 previews por dia só
   das fotos. A Vercel precisa ignorar o espelho (Ignored Build Step para `claude/robo-salvo`).
@@ -142,7 +148,8 @@ Esses itens vão para a "Fila do dono" do QUADRO.
 - **O modo de permissão da sessão agendada não foi verificado.** Se aparecer um pedido de
   permissão fora da allowlist, o turno para nele até a janela acabar. A 1ª execução assistida
   mostra.
-- **Data em UTC.** Os horários do robô caem na mesma data em UTC e em São Paulo, exceto os
-  30 minutos finais da rede (00:00–00:30 UTC), que não criam branch.
+- **Data e hora em UTC na máquina.** Toda hora sai de `checkpoint.sh - hora` e toda data de
+  `date -d '3 hours ago' +%F`. `date` puro está proibido: na rede, às 21:30 de São Paulo, ele dá
+  o dia seguinte (medido), e às 12:51 dá 15:51.
 - **Os orçamentos de 210/150 min são palpites.** A linha de calibração do QUADRO os mede. Ajuste
   depois de 7 dias, com o número no commit.
