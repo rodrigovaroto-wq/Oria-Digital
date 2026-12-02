@@ -24,9 +24,9 @@
   }
   const slug = (t) => norm(t).replace(/<[^>]+>/g, '').replace(/[^a-z0-9\s-]/g, '').trim().replace(/\s+/g, '-');
   function inline(s, base) {
-    // O código vira marcador ANTES dos links: assim [`x.md`](x.md) continua link, com código dentro.
+    // O código vira marcador (caractere de uso privado, não de controle) ANTES dos links: assim [`x.md`](x.md) continua link, com código dentro.
     const codigos = [];
-    s = s.replace(/`([^`]+)`/g, (_, c) => { codigos.push(c); return `\u0000${codigos.length - 1}\u0000`; });
+    s = s.replace(/`([^`]+)`/g, (_, c) => { codigos.push(c); return `\uE000${codigos.length - 1}\uE001`; });
     let x = e(s);
     x = x.replace(/!\[([^\]]*)\]\([^)]*\)/g, '<span class="img-alt">(imagem: $1)</span>');
     x = x.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, (_, t, h) => {
@@ -38,7 +38,7 @@
     x = x.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     x = x.replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
     x = x.replace(/(^|[\s(])_([^_\s][^_]*?)_(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
-    return x.replace(/\u0000(\d+)\u0000/g, (_, k) => `<code>${e(codigos[k])}</code>`);
+    return x.replace(/\uE000(\d+)\uE001/g, (_, k) => `<code>${e(codigos[k])}</code>`);
   }
   function md(src, base) {
     src = src.replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n/, '');
@@ -104,7 +104,7 @@
   // ---------------- árvore e biblioteca ----------------
   const grupos = {};
   C.docs.forEach((d) => (grupos[d.g] = grupos[d.g] || []).push(d));
-  const nomesG = Object.keys(grupos).sort();
+  const nomesG = Object.keys(grupos).sort((a, b) => a.localeCompare(b, 'pt'));
   const nomeG = (g) => g.replace(/^\d\s/, '');
   const pasta = (p) => p.split('/').slice(0, -1).join('/') || 'raiz';
   $('#arvore').innerHTML = nomesG.map((g) => `<details${g.startsWith('1') ? ' open' : ''}><summary>${e(nomeG(g))} <small>${grupos[g].length}</small></summary><ul>${grupos[g].sort((a, b) => a.p.localeCompare(b.p, 'pt')).map((d) => `<li><a href="#doc=${encodeURIComponent(d.p)}" title="${e(d.p)}">${e(d.t)}</a></li>`).join('')}</ul></details>`).join('');

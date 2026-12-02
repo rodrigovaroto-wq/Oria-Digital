@@ -1,22 +1,33 @@
 // Central Oria: um app num só arquivo HTML com os objetivos, o atlas, as frentes do plano,
 // o organograma e toda a documentação do repositório, com busca.
 //
-// Uso: node "Apresentações/Central Oria/gerar-central.mjs" <arquivo-de-saída.html>
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+// Uso: node "Apresentações/Central Oria/gerar-central.mjs"  →  escreve saida/Central-Oria.html nesta pasta
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { paginaAtlas, numerosAtlas, detalhesCaminho } from '../Atlas do sistema/gerar-atlas.mjs';
 import { lerPlano } from '../Atlas do sistema/ler-plano.mjs';
 import { cena, CSS as CSS_MESA, esc } from '../Atlas do sistema/motor.mjs';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
-const SAIDA = process.argv[2];
-if (!SAIDA) { console.error('uso: node gerar-central.mjs <arquivo-de-saída.html>'); process.exit(2); }
+// A saída é FIXA, dentro desta pasta e fora do git (achado S8707 do Sonar no PR #321: caminho vindo do argv).
+const SAIDA = new URL('./saida/Central-Oria.html', import.meta.url);
 const GITHUB = 'https://github.com/rodrigovaroto-wq/Oria-Digital/blob/main/';
 const ler = (p) => readFileSync(`${REPO}/${p}`, 'utf8');
 
 // ---------- inventário: tudo que o git versiona ----------
-const versionados = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files'], { cwd: REPO, encoding: 'utf8' }).split('\n').filter(Boolean).filter((p) => !p.includes('node_modules/'));
+// Lê as pastas direto, sem chamar o executável git (achado S4036 do Sonar: depender do PATH).
+// Pula o que o .gitignore exclui e que contém documento: dependências, build, as cópias de
+// agente em .claude/worktrees e as pastas de saída. Medido em 02/12/2026: 232 .md no disco,
+// os mesmos 232 que o git versiona.
+const PULAR = new Set(['.git', 'node_modules', '.next', '__pycache__', 'worktrees', 'saida']);
+function listar(dir = '') {
+  return readdirSync(dir ? `${REPO}/${dir}` : REPO, { withFileTypes: true }).flatMap((ent) => {
+    if (PULAR.has(ent.name)) return [];
+    const p = dir ? `${dir}/${ent.name}` : ent.name;
+    return ent.isDirectory() ? listar(p) : [p];
+  });
+}
+const versionados = listar().sort((a, b) => a.localeCompare(b, 'pt'));
 const mds = versionados.filter((p) => p.endsWith('.md'));
 
 function grupoDe(p) {
@@ -41,7 +52,7 @@ const docs = mds.map((p) => {
 // TRAVA: documento vazio na biblioteca teria cara de documento lido (regra 7).
 const vazios = docs.filter((d) => !d.md.trim()).map((d) => d.p);
 if (vazios.length) throw new Error(`central: documentos vazios: ${vazios.join(', ')}`);
-if (docs.length < 100) throw new Error(`central: só ${docs.length} documentos encontrados; o git ls-files rodou na raiz certa?`);
+if (docs.length < 100) throw new Error(`central: só ${docs.length} documentos encontrados; a leitura das pastas partiu da raiz certa?`);
 
 // documentos visuais vigentes (HTML autocontido) e arquivos que não cabem no app
 const VISUAIS = [
@@ -242,5 +253,6 @@ ${visuais.map((v, i) => embutido(`html-visual-${i}`, v.html)).join('\n')}
 </body>
 </html>
 `;
+mkdirSync(new URL('./saida/', import.meta.url), { recursive: true });
 writeFileSync(SAIDA, html);
-console.log('ok', docs.length, 'documentos', (html.length / 1e6).toFixed(2), 'MB');
+console.log('ok', docs.length, 'documentos', (html.length / 1e6).toFixed(2), 'MB', fileURLToPath(SAIDA));

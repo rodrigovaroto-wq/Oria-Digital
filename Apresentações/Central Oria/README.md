@@ -9,15 +9,21 @@ e sem instalar nada. Cinco áreas:
 | **Mapas** | o atlas inteiro (Hoje, Caminho, Destino), o workflow do produto v0.3.0 e o registro de decisões v0.1.6 | `../Atlas do sistema/` e os dois HTML vigentes do `Business Plan/` |
 | **Frentes** | as fases e trilhas do plano, item a item, com o detalhe de cada um | `PLANO_DE_EXECUCAO.md`, pelo mesmo leitor do atlas |
 | **Organograma** | o dono e os papéis humanos, os 11 agentes do produto e os 7 agentes de desenvolvimento | escrito à mão em `gerar-central.mjs` (`organograma` e `DET_ORG`) |
-| **Biblioteca** | todo `.md` versionado no repositório, renderizado, com busca (atalho: `/`) | `git ls-files` na geração |
+| **Biblioteca** | todo `.md` do repositório, renderizado, com busca (atalho: `/`) | as pastas do repositório, na geração |
 
 ## Gerar
 
 ```bash
-node "Apresentações/Central Oria/gerar-central.mjs" /tmp/Central-Oria.html
+node "Apresentações/Central Oria/gerar-central.mjs"
 ```
 
-Sem dependência nova: só Node e o `git` do próprio repositório. O arquivo tem cerca de 4,3 MB,
+O arquivo sai sempre em `Apresentações/Central Oria/saida/Central-Oria.html` (a pasta `saida/` é
+ignorada pelo git). O caminho é fixo de propósito: o gerador não aceita caminho vindo da linha de
+comando.
+
+Sem dependência nova: só Node. Os documentos são lidos direto das pastas, pulando o que o
+`.gitignore` já exclui (dependências, build, cópias de agente, pastas de saída); conferido em
+02/12/2026, a lista bate arquivo a arquivo com o que o git versiona (257 de 257). O arquivo tem cerca de 4,3 MB,
 porque carrega o texto de todos os documentos. As fontes da marca vêm do Google Fonts; sem
 internet o app funciona igual, com as fontes do sistema. Os arquivos `.pdf`, `.pptx` e `.xlsx`
 não entram: a Biblioteca os lista com o link para o GitHub.
@@ -32,13 +38,13 @@ dia, gere de novo.
 O gerador para com erro em vez de montar um app incompleto com cara de completo (regra 7):
 
 - um documento `.md` vazio;
-- menos de 100 documentos (o `git ls-files` rodou fora da raiz);
+- menos de 100 documentos (a leitura partiu da pasta errada);
 - um dos dois documentos visuais vigentes não existe mais no caminho esperado;
 - uma seção do Business Plan usada no Início mudou de nome;
 - um item do plano que não cai em nenhuma frente.
 
 Medidas não-vazias em 02/12/2026: cada uma, sabotada de propósito, reprovou com a própria
-mensagem (5 de 5). Restaurado, o gerador monta os 231 documentos, e todos renderizam sem
+mensagem (5 de 5). Restaurado, o gerador monta os 232 documentos, e todos renderizam sem
 falha e sem link cru sobrando (conferido no Chromium, documento a documento).
 
 ## Arquivos

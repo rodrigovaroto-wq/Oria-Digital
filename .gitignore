@@ -59,3 +59,6 @@ publicar.json
 # cada worktree no commit como repositório embutido — apareceram como não rastreados na revisão
 # do PR #244 (24/09/2026).
 .claude/worktrees/
+
+# Saída do gerador da Central Oria: o HTML é derivado e regenerável (ver o README da pasta).
+Apresentações/Central Oria/saida/
