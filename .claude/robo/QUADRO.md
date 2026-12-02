@@ -1,6 +1,7 @@
-# Quadro do robô
+# Quadro do robô — raia 1 e quadro compartilhado
 
-> Lido no início de todo turno (`/turno`, `/fechamento-do-dia`) e reescrito no fim. Curto de
+> Lido no início de todo turno da raia 1 (`/turno A`, `/turno B`, `/fechamento-do-dia`) e reescrito
+> no fim. As seções "Merge" e "Fila do dono" valem para as três raias. Curto de
 > propósito: o histórico está no git e no `ESTADO.md`. Aqui fica só o que o próximo turno precisa
 > para não reconstruir nada.
 
@@ -10,7 +11,8 @@ Merge automático: DESLIGADO
 
 <!-- Primeiros dias supervisionados (decisão do dono, 02/12/2026): o fechamento para no PR verde e
      o dono faz o merge. Para ligar, troque a linha acima por exatamente
-     "Merge automático: LIGADO" — é o que o passo 5.3 do /fechamento-do-dia confere. -->
+     "Merge automático: LIGADO" — é o que o passo 5.3 do /fechamento-do-dia e o passo 5 do
+     /integrador conferem, lendo a linha DA MAIN: a troca vale depois que entra na main. -->
 
 ## Próximo passo exato
 
@@ -31,13 +33,23 @@ Nenhuma.
 
 ## Fila do dono — só ele faz (produção)
 
-<!-- Formato: - [ ] AAAA-MM-DD — o que fazer, em ordem, e o commit/PR de origem. -->
+<!-- Formato: - [ ] AAAA-MM-DD — o que fazer, em ordem, e o commit/PR de origem. [raia N]
+     Seção COMPARTILHADA: as três raias escrevem aqui, uma linha por item, terminada pela marca
+     da raia. Num conflito de merge, mantenha as linhas dos dois lados. -->
 
 - [ ] 2026-12-02 — Vercel, projeto do portal, Settings → Git → Ignored Build Step (Custom):
       `if [ "$VERCEL_GIT_COMMIT_REF" = "claude/robo-salvo" ]; then exit 0; else exit 1; fi`.
       Sem isso, cada foto de 10 min gera um deploy de Preview (~60 por dia).
 - [ ] 2026-12-02 — GitHub, Branches: apagar `claude/robo-teste-proxy`, que sobrou de um teste
       e o proxy não deixa apagar daqui. O robô já a ignora; é só limpeza.
+
+## Resumo desta branch
+
+<!-- O /fechar da raia 1 grava aqui o resumo de cada rodada (o que mudou, medido × suposto, o
+     commit), em vez de editar ESTADO.md e o plano. O integrador o lê do merge do PR. Branch nova
+     começa com esta seção vazia. -->
+
+Nenhum.
 
 ## Calibração (uma linha por turno)
 
