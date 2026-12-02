@@ -219,6 +219,13 @@ jobs:
       - name: Checkpoint do robô — raias, num remoto bare local
         run: bash .claude/robo/testar-checkpoint.sh
 
+      # O painel do dono (Vercel, pasta painel/) lê o GitHub e escreve nele em nome do dono:
+      # resposta, comando e merge. A suíte usa um GitHub falso, sem rede. Medido em 03/12/2026:
+      # desligar a coluna "Situação" pelo cabeçalho, o "erro não vira vazio", a fatia por linha
+      # exata ou o sha no merge reprova 1, 3, 1 e 1 testes.
+      - name: Painel do dono — GitHub falso
+        run: node --test 'painel/test/*.test.mjs'
+
       - name: Geradores de workflow — e o gerado tem de ser igual ao commitado
         run: |
           node N8N/build-workflow.mjs
