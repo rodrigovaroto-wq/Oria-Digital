@@ -162,7 +162,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    |---|---|
    | `SEM-FOTO`, `IGNORADA` ou `NADA-A-RESTAURAR` | Siga |
    | `AVANCEI` | Havia commits que não subiram. `git push`, e siga |
-   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. **Não termine nem commite antes do passo 0.7**: o dono pode ter cancelado o item dela de noite, e "parar e manter" não manda à main uma fatia feita depois da ordem de parar (revisor, rodada 1 dos ajustes). Depois do 0.7: item cancelado (a reserva da fatia aparece `[DESCARTADA]` no `reservas`, decidido agora ou num turno anterior: um corte entre o 0.7 e o descarte não pode fazer a fatia voltar como trabalho) → descarte só a fatia, sem levar junto o que você já escreveu no `<quadro>` neste turno: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>` (acrescente `.claude/robo/QUADRO.md` se escreveu nele), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido); senão, termine-a e commite |
+   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. **Não termine nem commite antes do passo 0.7**: o dono pode ter cancelado o item dela de noite, e "parar e manter" não manda à main uma fatia feita depois da ordem de parar (revisor, rodada 1 dos ajustes). Depois do 0.7: item cancelado (a reserva **da fatia** — a do item em curso que o "Próximo passo exato" do `<quadro>` nomeia, e nenhuma outra — aparece `[DESCARTADA]` no `reservas`, decidido agora ou num turno anterior: um corte entre o 0.7 e o descarte não pode fazer a fatia voltar como trabalho; outra descartada da raia não diz nada sobre esta fatia) → descarte só a fatia, sem levar junto o que você já escreveu no `<quadro>` neste turno: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>` (acrescente `.claude/robo/QUADRO.md` se escreveu nele), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido); senão, termine-a e commite |
    | `CHECKPOINT PAROU` | Regra 4 |
 
    As perguntas abertas não se perdem num descarte, porque elas moram no GitHub (passo 0.7).
@@ -305,7 +305,9 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      3. o conjunto de arquivos é **totalmente disjunto** das reservas abertas das outras raias.
         `ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`,
         `.claude/conhecimento/grafo.jsonl` e `HANDOFF.md` não contam: o regime deles é o do
-        passo 2;
+        passo 2. Uma reserva `[DESCARTADA]` conta como as outras: na dúvida, ela segura os
+        arquivos. O `colisao` do passo 1.4 é quem a libera, quando a branch da raia dona já não
+        tem fatia dela fora da main;
    - a trilha (C ou D, ver `.claude/commands/autopilot.md` §1);
    - as fatias;
    - a **lista de arquivos e pastas** que o item vai criar ou mudar, **com os derivados**
@@ -384,8 +386,9 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
       pergunta (passo 0.7).
    3. A reserva `[DESCARTADA]` **fica aberta para sempre**: é ela o registro do cancelamento,
       que o Plan das três raias recebe em todo turno (o Plan nunca escolhe item com reserva
-      `[DESCARTADA]`). Ela não segura arquivo de ninguém: o `colisao` a ignora, porque ninguém
-      trabalha no item. Nenhuma sessão do robô a fecha.
+      `[DESCARTADA]`). Ela segura os arquivos enquanto a branch da sua raia tiver fatia dela
+      fora da main (o `colisao` das outras raias confere); depois, é só registro. Nenhuma
+      sessão do robô a fecha.
    4. Nunca continue, conclua nem libere uma `[DESCARTADA]`. Para retomar o item, o dono fecha
       a issue dela e pede o item de novo; ele ganha reserva nova.
    5. A resposta pede para **tirar o código** ("reverter", "desfazer o que entrou")? O robô não
@@ -465,9 +468,9 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
   seguinte:
   1. Abra uma pergunta ao dono (passo 3), com o título começando por `Robô: bloqueio —` e
      terminando com a `<marca>`, os achados e as alternativas: corrigir de outro jeito;
-     cancelar o item (o robô para e mantém: as fatias já feitas seguem na branch, e o
-     fechamento só as funde com a revisão no critério; sem correção, a raia fica em "dia sem
-     merge", com aviso, até o dono decidir); ou o dono decidir. Se o dono quiser o código fora,
+     cancelar o item (o robô para e mantém, e não corrige o item cancelado: como as fatias já
+     feitas têm estes achados, o fechamento não funde a branch e abre um bloqueio pedindo
+     "corrigir" ou o item "reverter <item>"; até lá a raia não funde nada); ou o dono decidir. Se o dono quiser o código fora,
      ele mesmo pede o item "reverter <item>" (passo 1.5.5). Nunca ofereça "reverter" como ação
      do robô: ele não desfaz. Enquanto ela estiver aberta, o fechamento
      da sua raia não faz merge.

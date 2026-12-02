@@ -494,6 +494,23 @@ case "$modo" in
     echo "RESERVAS-OK $(printf '%s\n' "$todas" | awk -F'\t' 'NF { print $1 }' | sort -u | grep -c . || true)"
     ;;
   colisao)
+    # Há fatia da reserva #N (de <marca>) numa branch de trabalho da raia dona, fora da main?
+    # Na dúvida (gh, fetch ou origin/main falhando), responde SIM: o lado seguro é segurar.
+    descartada_a_caminho() {
+      local rn="$1" rm="$2" re refs r
+      case "$rm" in
+        '[raia 1]') re="^claude/robo-$data_re\$" ;;
+        '[raia 2]'|'[raia 3]') re="^claude/robo-${rm:6:1}-$data_re\$" ;;
+        *) return 0 ;;
+      esac
+      git rev-parse -q --verify origin/main >/dev/null || return 0
+      refs="$(gh api "repos/$repo/git/matching-refs/heads/claude/robo-" --jq '.[].ref')" || return 0
+      for r in $(printf '%s\n' "$refs" | sed 's#^refs/heads/##' | grep -E "$re"); do
+        git fetch -q origin "refs/heads/$r" 2>/dev/null || return 0
+        git log --format=%H -F --grep="Reserva: #$rn fatia" origin/main..FETCH_HEAD | grep -q . && return 0
+      done
+      return 1
+    }
     n="${3:?informe o número da issue de reserva}"
     quais="${4:-}"
     todas="$(reservas_abertas)" || exit 7
@@ -507,11 +524,12 @@ case "$modo" in
     colide=" "
     while IFS=$'\t' read -r on om oc _ oe; do
       [ -n "$on" ] || continue
-      # Reserva [DESCARTADA] de outra raia não segura arquivo: o item foi cancelado pelo dono e
-      # ninguém trabalha nele. Ela fica aberta só como registro do cancelamento (o Plan não
-      # escolhe o item). Antes, ela segurava os arquivos até um ciclo de registro no integrador
-      # que achou um defeito novo a cada revisão (rodadas 1–3 dos ajustes).
-      [ "$oe" = descartada ] && continue
+      # Reserva [DESCARTADA] de outra raia só segura arquivo enquanto a branch da raia dona tem,
+      # fora da main, fatia dela ("parar e manter": o que já foi feito segue no PR da raia, e
+      # outra raia nos mesmos arquivos fundiria duas mudanças nunca revisadas juntas — revisor,
+      # verificação final). Sem fatia a caminho, ninguém trabalha no item e ela é só o registro
+      # do cancelamento.
+      [ "$oe" = descartada ] && ! descartada_a_caminho "$on" "$om" && continue
       # `todas` (3º argumento): depois de AMPLIAR a reserva, os caminhos novos se comparam também
       # com as reservas mais novas, que já passaram no colisao delas sem vê-los (revisor, ciclo 2).
       { [ "$on" -lt "$n" ] || [ "$quais" = todas ]; } && [ "$on" != "$n" ] && [ "$om" != "$marca" ] || continue

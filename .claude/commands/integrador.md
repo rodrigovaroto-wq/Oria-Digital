@@ -116,8 +116,9 @@ fundido tem `#R` no título, como palavra inteira (`#R` seguido de espaço ou fi
 - Não → deixe aberta.
 
 **Reserva `[DESCARTADA]`** (item cancelado pelo dono; `/turno` passo 1.5): **não feche**. Ela
-fica aberta como o registro do cancelamento, que o Plan das três raias lê em todo turno, e não
-segura arquivo de ninguém (o `colisao` a ignora). Quem a fecha é o dono, para retomar o item.
+fica aberta como o registro do cancelamento, que o Plan das três raias lê em todo turno; segura
+os arquivos só enquanto a branch da raia dona tiver fatia dela fora da main (o `colisao`
+confere). Quem a fecha é o dono, para retomar o item.
 
 ## 3. Consolidar no `ESTADO.md` e no plano
 

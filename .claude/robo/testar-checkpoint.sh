@@ -331,7 +331,10 @@ inst="$base/instavel"; : > "$inst"
 s="$(GH_POR_PAGINA=2 GH_INSTAVEL="$inst" bash "$script" raia2 reservas 2>&1)"
 confere "paginação instável: relê até duas leituras iguais e não perde reserva" tem "$s" "RESERVAS-OK 14"
 # Reserva DESCARTADA de outra raia não colide: #25 [raia 2, descartada] tem a.txt; #26 [raia 3] também.
-s="$(cp_ raia3 colisao 26)"; confere "reserva descartada de outra raia não segura arquivo" tem "$s" "COLISAO-OK 0"
+s="$(cp_ raia3 colisao 26)"; confere "reserva descartada sem fatia a caminho não segura arquivo" tem "$s" "COLISAO-OK 0"
+git push -q origin "HEAD:refs/heads/$R2" 2>/dev/null
+s="$(cp_ raia3 colisao 26)"; confere "reserva descartada com fatia fora da main na branch da raia segura o arquivo" tem "$s" "COLIDE #25"
+s="$(GH_FALHA=1 bash "$script" raia3 colisao 26 2>&1)"; rc=$?; confere "colisao com gh falhando não vira COLISAO-OK 0" bash -c '! printf "%s" "$1" | grep -q "COLISAO-OK 0"' _ "$s"
 s="$(cp_ raia2 fatias 13)"; rc=$?; confere "reserva sem fatias numeradas → PAROU 7, não '0/0 feitas'" test "$rc" = 7
 
 # === placar ========================================================================================

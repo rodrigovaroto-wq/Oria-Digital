@@ -177,9 +177,17 @@ git fetch -q origin main && git merge --no-edit origin/main
    MÉDIO, e no máximo 2 BAIXO**. Na deduplicação, o mesmo achado com severidades diferentes
    conta pela **maior**: um MÉDIO de um revisor e BAIXO do outro é MÉDIO. O executor nunca
    rebaixa severidade; só um terceiro revisor declara um achado falso (passo 2.4).
-   - CRÍTICO, ALTO ou MÉDIO, ou 3 BAIXO ou mais → corrija cada achado como fatia (commit +
-     `git push`) e **volte ao passo 1**, que roda os portões de novo. Corrija os BAIXO também,
-     enquanto o ciclo já vai rodar de novo.
+   - **Achado em fatia de item cancelado** (commit com `Reserva: #<r> fatia` de uma reserva
+     `[DESCARTADA]` da sua raia, ou arquivo só dessa reserva): **não corrija**. O robô não
+     trabalha em item cancelado (`/turno` 1.5.4). Abra `Robô: bloqueio — item cancelado com
+     achados <marca>` com os achados e as alternativas: (A) o dono retoma o item (fecha a
+     reserva descartada; o robô corrige no próximo turno, com reserva nova); (B) o dono pede o
+     item "reverter <item>", que desfaz as fatias na branch pelo fluxo normal. Siga o caminho
+     "sem merge". Corrigir aqui escreveria código de um item que o dono parou e o fundiria
+     calado (revisores, verificação final dos ajustes).
+   - CRÍTICO, ALTO ou MÉDIO, ou 3 BAIXO ou mais, nos outros itens → corrija cada achado como
+     fatia (commit + `git push`) e **volte ao passo 1**, que roda os portões de novo. Corrija os
+     BAIXO também, enquanto o ciclo já vai rodar de novo.
    - Só 1 ou 2 BAIXO → o ciclo passa. Os BAIXO vão listados no PR (passo 3), um por linha, com
      o cenário que o revisor deu.
    - No máximo 3 ciclos. Terceiro ciclo fora do critério → caminho "sem merge", com os achados

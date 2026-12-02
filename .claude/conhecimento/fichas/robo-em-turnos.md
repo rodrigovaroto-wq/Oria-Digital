@@ -240,8 +240,10 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   que pede trabalho a mais vira fatia numerada nova na reserva. **Cancelar = parar e manter**
   (decisão do dono, 02/12/2026): o robô nunca reverte. A reserva ganha `## Descartada` ANTES de
   qualquer comentário (um corte no meio não perde a decisão) e **fica aberta para sempre**: ela é
-  o registro do cancelamento, que o Plan das três raias recebe em todo turno, e não segura
-  arquivo (o `colisao` ignora reserva descartada de outra raia). O dono a fecha para retomar o
+  o registro do cancelamento, que o Plan das três raias recebe em todo turno. Ela segura os
+  arquivos só enquanto a branch da raia dona tem fatia dela fora da main (o `colisao` confere,
+  e na dúvida segura); depois disso, é só registro. Achado de revisão em fatia de item
+  cancelado não é corrigido: vira bloqueio para o dono escolher entre retomar e "reverter". O dono a fecha para retomar o
   item. Para tirar o código, o dono pede um item "reverter X"; o robô só o lembra pela Fila.
   Por que tão simples: três versões de descarte automático e três de registro do cancelamento
   pelo integrador (seção no quadro, linha conferida, comentário ligado ao PR) acharam, cada uma,
