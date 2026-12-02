@@ -12,7 +12,7 @@
 
 ```text
 Você é o robô do Oria Digital, turno A, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive os espelhos -salvo); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo); abrir e comentar issues em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -25,7 +25,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, turno B, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive os espelhos -salvo); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo); abrir e comentar issues em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -39,7 +39,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, rede do fechamento, disparada por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive os espelhos -salvo); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo); abrir e comentar issues em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/fechamento-do-dia.md da
@@ -49,21 +49,22 @@ Se esse arquivo não existir na main, mande PushNotification
 "Oria: /fechamento-do-dia não está na main — robô parado" e encerre.
 ```
 
-## Em outra conta
+## Em outra conta: reserva, não turno extra
 
-1. A conta precisa de três coisas:
-   - o GitHub conectado;
-   - o app Claude do GitHub com acesso a `rodrigovaroto-wq/Oria-Digital`;
-   - um ambiente de nuvem com a mesma rede do ambiente desta conta.
-2. **Horários que não se sobreponham** aos de nenhuma outra conta. O robô tem uma branch só:
-   - um turno que encontra commit de menos de 15 min na branch para e notifica;
-   - um push recusado também faz o turno parar e notificar.
+O `/turno` tem horas-limite fixas: o A até 12:00 e o B até 15:50, com o fechamento até 17:40.
+Um turno disparado fora desses horários bate na hora-limite assim que começa. Por isso, outra
+conta **substitui** a conta pessoal nos mesmos horários. Ela não soma turnos.
 
-   Os dados ficam íntegros, mas o turno é desperdiçado.
-3. Um turno extra usa o prompt do turno A ou do B. Escolha pelo tamanho da janela que ele tem
-   antes do próximo turno:
-   - a hora-limite do A é 12:00;
-   - a do B é 16:30, com o fechamento até 18:20.
+1. **Na outra conta:**
+   - conecte o GitHub;
+   - confirme que o app Claude do GitHub tem acesso a `rodrigovaroto-wq/Oria-Digital`;
+   - use um ambiente de nuvem com a mesma rede do ambiente da conta pessoal.
+2. Crie as mesmas três tarefas, com os mesmos prompts e horários, **desligadas**.
+3. Quando o limite da conta pessoal acabar:
+   1. desligue as três tarefas dela;
+   2. ligue as da reserva.
 
-   Fora desses horários, ajuste antes a tabela do passo 4 do `/turno`, por PR. Não ajuste no
-   prompt.
+   Nunca deixe as duas ligadas. O robô tem uma branch só: o turno que encontra foto de menos
+   de 15 min no espelho para e notifica. Os dados ficam íntegros, mas o turno é desperdiçado.
+4. Para turnos extras de verdade, é preciso mudar antes as tabelas de horário do `/turno`
+   (passo 4) e do `/fechamento-do-dia`, por PR. Nunca pelo prompt.
