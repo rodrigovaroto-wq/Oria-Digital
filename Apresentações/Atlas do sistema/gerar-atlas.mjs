@@ -1,6 +1,6 @@
 // Atlas Oria: três vistas (Hoje, Caminho, Destino) num só arquivo.
 import { writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CSS, JS } from './motor.mjs';
 import { vistaHoje, CSS_HOJE } from './v-hoje.mjs';
 import { vistaCaminho, CSS_CAMINHO } from './v-caminho.mjs';
@@ -8,8 +8,6 @@ import { vistaDestino, CSS_DESTINO } from './v-destino.mjs';
 
 // Uso: node gerar-atlas.mjs <prefixo-de-saída>  →  <prefixo>-hoje.html, -caminho.html, -destino.html
 const REPO = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
-const SAIDA_BASE = process.argv[2];
-if (!SAIDA_BASE) { console.error('uso: node gerar-atlas.mjs <prefixo-de-saída>'); process.exit(2); }
 const hoje = vistaHoje(REPO);
 const cam = vistaCaminho();
 const des = vistaDestino();
@@ -17,7 +15,7 @@ const detalhes = { hoje: hoje.detalhes.hoje, caminho: cam.detalhes.caminho, dest
 const alias = { metro: 'hoje', regua: 'caminho', laco: 'destino', quem: 'destino' };
 const passos = { ...hoje.passos, ...cam.passos, ...des.passos };
 
-function pagina(inicio) {
+export function paginaAtlas(inicio) {
   const aba = (v, k, nm, num, rot) => `<a class="aba" href="#${v}" aria-current="${v === inicio ? 'page' : 'false'}"><span class="k">${k}</span><span class="nm">${nm}</span><span class="num"><b>${num}</b><span>${rot}</span></span></a>`;
   return `<title>Atlas Oria</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -49,5 +47,13 @@ function pagina(inicio) {
 <script>${JS}</script>
 `;
 }
-for (const v of ['hoje', 'caminho', 'destino']) writeFileSync(`${SAIDA_BASE}-${v}.html`, pagina(v));
-console.log('ok', JSON.stringify(cam.numeros), 'bytes', pagina('hoje').length);
+export const numerosAtlas = cam.numeros;
+export const detalhesCaminho = cam.detalhes.caminho;
+
+// Rodado direto (não importado): escreve as três vistas.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const SAIDA_BASE = process.argv[2];
+  if (!SAIDA_BASE) { console.error('uso: node gerar-atlas.mjs <prefixo-de-saída>'); process.exit(2); }
+  for (const v of ['hoje', 'caminho', 'destino']) writeFileSync(`${SAIDA_BASE}-${v}.html`, paginaAtlas(v));
+  console.log('ok', JSON.stringify(cam.numeros), 'bytes', paginaAtlas('hoje').length);
+}

@@ -1,0 +1,129 @@
+/* Central Oria: layout do app. Os tokens de cor e fonte vêm do motor do atlas. */
+*,*::before,*::after{ box-sizing:border-box }
+html, body{ height:100% }
+body{ margin:0 }
+.sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0) }
+.app{ display:grid; grid-template-columns:300px minmax(0,1fr); height:100vh }
+@media (max-width:900px){ .app{ grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) } }
+
+/* lado */
+.lado{ background:var(--m-fundo); color:var(--m-tx); display:flex; flex-direction:column; gap:14px; padding:22px max(16px, env(safe-area-inset-left, 0px)) 16px 18px; overflow:auto; border-right:1px solid var(--m-zborda) }
+@media (max-width:900px){ .lado{ max-height:46vh; border-right:0; border-bottom:1px solid var(--m-zborda) } }
+.logo{ display:flex; gap:12px; align-items:center }
+.logo i{ width:12px; height:12px; border-radius:50%; background:var(--m-ac); box-shadow:0 0 0 5px var(--m-acf) }
+.logo b{ display:block; font:500 22px/1.1 var(--f-doc) } .logo span{ font:500 11px var(--f-dado); color:var(--m-tx2); letter-spacing:.04em }
+.busca input{ width:100%; font:500 14px var(--f-corpo); color:var(--m-tx); background:var(--m-no); border:1px solid var(--m-borda); border-radius:10px; padding:10px 12px }
+.busca input::placeholder{ color:var(--m-tx2) }
+.menu{ display:grid; gap:2px }
+.menu a{ display:grid; padding:9px 12px; border-radius:10px; text-decoration:none; color:var(--m-tx) }
+.menu a span{ font:600 14.5px var(--f-corpo) } .menu a small{ font:400 11.5px var(--f-corpo); color:var(--m-tx2) }
+.menu a:hover{ background:rgba(255,255,255,.04) }
+.menu a[aria-current="page"]{ background:var(--m-acf); box-shadow:inset 3px 0 0 var(--m-ac) }
+.arvore{ border-top:1px solid var(--m-zborda); padding-top:10px; font-size:13px }
+.arvore details{ margin-bottom:4px } .arvore summary{ cursor:pointer; padding:6px 4px; font:600 12px var(--f-dado); letter-spacing:.06em; text-transform:uppercase; color:var(--m-tx2) }
+.arvore summary small{ font-weight:400; opacity:.7 }
+.arvore ul{ list-style:none; margin:0 0 6px; padding:0 0 0 8px; border-left:1px solid var(--m-zborda) }
+.arvore li a{ display:block; padding:3px 8px; color:#cfc9be; text-decoration:none; border-radius:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.arvore li a:hover{ background:rgba(255,255,255,.05); color:var(--m-tx) }
+
+/* palco */
+.palco{ overflow:auto; scroll-behavior:smooth; background:var(--papel) }
+@media (prefers-reduced-motion: reduce){ .palco{ scroll-behavior:auto } }
+.pg{ display:grid; gap:24px; align-content:start; padding:32px max(16px, env(safe-area-inset-right, 0px)) 64px 32px; max-width:1240px; margin:0 auto }
+@media (max-width:900px){ .pg{ padding-left:max(16px, env(safe-area-inset-left, 0px)) } }
+.pg-cheia{ max-width:none; padding-bottom:16px }
+.olho{ font:600 11px var(--f-dado); letter-spacing:.1em; text-transform:uppercase; color:var(--tinta2) }
+.capa{ display:grid; gap:12px; background:var(--m-fundo); color:var(--m-tx); border-radius:20px; padding:34px 34px 30px; position:relative; overflow:hidden }
+.capa::before{ content:""; position:absolute; inset:0; background-image:radial-gradient(var(--m-ponto) 1.2px, transparent 1.3px); background-size:24px 24px; pointer-events:none }
+.capa > *{ position:relative }
+.capa .olho{ color:var(--m-tx2) }
+.capa h1{ margin:0; font:500 clamp(30px,4.4vw,52px)/1.05 var(--f-doc); letter-spacing:-.02em; max-width:20ch; text-wrap:balance }
+.capa h1 em{ color:var(--m-ac) }
+.capa .md p{ color:#cfc9be; max-width:70ch; margin:0 }
+.kpis{ display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px }
+.kpi{ display:grid; gap:4px; text-decoration:none; color:var(--tinta); background:var(--folha); border:1px solid var(--linha); border-radius:16px; padding:18px 20px }
+.kpi:hover{ border-color:var(--acento) }
+.kpi b{ font:500 40px/1 var(--f-doc); font-variant-numeric:tabular-nums } .kpi span{ color:var(--tinta2); font-size:13.5px }
+.grade2{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:16px }
+.bloco{ background:var(--folha); border:1px solid var(--linha); border-radius:16px; padding:20px 22px; display:grid; gap:10px; align-content:start; min-width:0 }
+.bloco h3{ margin:0; font:500 22px/1.2 var(--f-doc) }
+.passos{ list-style:none; margin:0; padding:0; display:grid; gap:10px }
+.passos li{ display:grid; grid-template-columns:30px 1fr; gap:10px; font-size:14px }
+.passos b{ display:grid; place-items:center; width:28px; height:28px; border-radius:8px; background:var(--tinta); color:var(--papel); font:600 13px var(--f-dado) }
+.passos li:first-child b{ background:var(--acento) }
+.proximos{ font-size:13.5px; border-left:3px solid var(--acento); padding-left:12px; color:var(--tinta2) }
+.proximos p{ margin:0 }
+.barra3{ display:flex; height:8px; border-radius:4px; overflow:hidden; background:var(--linha2); gap:2px }
+.barra3 i.f{ background:var(--ok) } .barra3 i.c{ background:var(--alerta) } .barra3 i.d{ background:var(--linha) }
+.legenda-b{ margin:0; font-size:12.5px; color:var(--tinta2); display:flex; gap:6px; align-items:center; flex-wrap:wrap }
+.legenda-b span{ width:10px; height:10px; border-radius:3px; display:inline-block; margin-left:8px } .legenda-b span:first-child{ margin-left:0 }
+.legenda-b .f{ background:var(--ok) } .legenda-b .c{ background:var(--alerta) } .legenda-b .d{ background:var(--linha) }
+.atalhos{ display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px }
+.atalho, .doc-c{ display:grid; gap:4px; text-align:left; font:inherit; color:var(--tinta); background:var(--folha); border:1px solid var(--linha); border-radius:14px; padding:14px 16px; cursor:pointer; min-width:0 }
+.atalho:hover, .doc-c:hover{ border-color:var(--acento) }
+.atalho b, .doc-c b{ font:500 18px var(--f-doc) } .atalho span, .doc-c span{ font-size:13px; color:var(--tinta2) } .doc-c code{ color:var(--tinta2); font-size:11px; overflow-wrap:anywhere }
+.cab-pg{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:12px 24px }
+.cab-pg h2{ margin:0; font:500 clamp(26px,3vw,36px)/1.1 var(--f-doc); letter-spacing:-.015em }
+.cab-pg p{ margin:6px 0 0; color:var(--tinta2); max-width:75ch }
+.vis{ display:flex; gap:8px; flex-wrap:wrap }
+.bt{ font:600 13.5px var(--f-corpo); border-radius:999px; padding:9px 16px; cursor:pointer; border:1px solid var(--linha); background:var(--folha); color:var(--tinta); text-decoration:none; display:inline-flex; align-items:center }
+.quadro{ width:100%; height:calc(100vh - 170px); min-height:560px; border:0; border-radius:16px; background:var(--m-fundo) }
+
+/* frentes */
+.frentes{ display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr)); gap:14px; align-items:start }
+.frente{ background:var(--folha); border:1px solid var(--linha); border-radius:16px; padding:16px; display:grid; gap:10px; min-width:0 }
+.frente header{ display:flex; justify-content:space-between; gap:10px; align-items:baseline }
+.frente h3{ margin:0; font:500 19px/1.2 var(--f-doc) } .frente header span{ font:500 12px var(--f-dado); color:var(--tinta2); white-space:nowrap }
+.frente ul{ list-style:none; margin:0; padding:0; display:grid; gap:4px }
+.frente button{ width:100%; display:grid; grid-template-columns:10px 44px minmax(0,1fr) auto; gap:8px; align-items:center; text-align:left; font:500 13.5px var(--f-corpo); color:var(--tinta); background:transparent; border:1px solid transparent; border-radius:8px; padding:6px 8px; cursor:pointer }
+.frente button:hover{ background:var(--papel); border-color:var(--linha) }
+.frente .pt{ width:8px; height:8px; border-radius:50%; background:var(--linha) }
+.frente .e-feito .pt{ background:var(--ok) } .frente .e-corrigir .pt{ background:var(--alerta) }
+.frente code{ color:var(--tinta2); font-size:11.5px } .frente .nm{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.frente .p1{ font:600 10px var(--f-dado); color:var(--tinta2); border:1px solid var(--linha); border-radius:4px; padding:1px 5px }
+
+/* biblioteca */
+.grupos{ display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr)); gap:14px; align-items:start }
+.grupo{ background:var(--folha); border:1px solid var(--linha); border-radius:16px; padding:16px 18px; display:grid; gap:10px; min-width:0 }
+.grupo h3{ margin:0; font:500 20px var(--f-doc) } .grupo h3 small{ font:500 12px var(--f-dado); color:var(--tinta2) }
+.pasta{ display:grid; gap:2px } .pasta > span{ font:500 11px var(--f-dado); color:var(--tinta2); margin-top:4px; overflow-wrap:anywhere }
+.pasta a{ color:var(--tinta); text-decoration:none; font-size:14px; padding:3px 0; border-bottom:1px dashed transparent } .pasta a:hover{ color:var(--acento) }
+.sub-h{ margin:8px 0 0; font:500 22px var(--f-doc) }
+.arqs{ list-style:none; margin:0; padding:0; display:grid; gap:4px; font-size:13.5px }
+.arqs li{ display:flex; gap:10px; align-items:baseline; min-width:0 } .arqs a{ color:var(--tinta); overflow-wrap:anywhere }
+.ext{ font:600 10px var(--f-dado); text-transform:uppercase; border:1px solid var(--linha); border-radius:4px; padding:1px 6px; color:var(--tinta2); flex:none }
+
+/* documento */
+.doc-topo{ display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center }
+.doc-topo .olho{ overflow-wrap:anywhere } .doc-acoes{ display:flex; gap:8px }
+.doc-corpo{ display:grid; grid-template-columns:minmax(0,1fr) 220px; gap:32px; align-items:start }
+@media (max-width:1100px){ .doc-corpo{ grid-template-columns:minmax(0,1fr) } .toc{ display:none } }
+.toc{ position:sticky; top:16px; display:grid; gap:4px; max-height:calc(100vh - 60px); overflow:auto; font-size:12.5px; order:2 }
+.toc a{ color:var(--tinta2); text-decoration:none; padding:2px 0 } .toc a.h3{ padding-left:12px } .toc a:hover{ color:var(--acento) }
+.md{ min-width:0; font-size:15.5px; line-height:1.65 }
+.md.doc{ max-width:82ch }
+.md h1{ font:500 clamp(28px,3.4vw,40px)/1.12 var(--f-doc); letter-spacing:-.015em; margin:0 0 16px; text-wrap:balance }
+.md h2{ font:500 26px/1.2 var(--f-doc); margin:34px 0 10px; padding-top:14px; border-top:1px solid var(--linha); text-wrap:balance }
+.md h3{ font:500 20px/1.25 var(--f-doc); margin:26px 0 8px } .md h4, .md h5, .md h6{ font:600 15px var(--f-corpo); margin:20px 0 6px }
+.md p{ margin:0 0 12px } .md ul, .md ol{ margin:0 0 12px; padding-left:22px } .md li{ margin:3px 0 }
+.md a{ color:var(--acento) } .md code{ font:.86em var(--f-dado); background:var(--linha2); border-radius:4px; padding:1px 5px; overflow-wrap:anywhere }
+.md pre{ background:var(--m-fundo); color:var(--m-tx); border-radius:12px; padding:14px 16px; overflow:auto; font-size:13px; line-height:1.5 }
+.md pre code{ background:none; padding:0; color:inherit; overflow-wrap:normal }
+.md blockquote{ margin:0 0 12px; padding:10px 16px; border-left:3px solid var(--acento); background:var(--folha); border-radius:0 10px 10px 0 }
+.md blockquote p:last-child{ margin:0 }
+.md hr{ border:0; border-top:1px solid var(--linha); margin:24px 0 }
+.md .tab{ overflow-x:auto; margin:0 0 16px; border:1px solid var(--linha); border-radius:10px }
+.md table{ border-collapse:collapse; width:100%; font-size:13.5px; line-height:1.45 }
+.md th{ text-align:left; background:var(--folha); font-weight:600; position:sticky; top:0 }
+.md th, .md td{ padding:7px 10px; border-bottom:1px solid var(--linha); vertical-align:top; min-width:80px }
+.md tr:last-child td{ border-bottom:0 }
+.md .img-alt{ color:var(--tinta2); font-style:italic }
+mark{ background:color-mix(in srgb, var(--acento) 28%, transparent); color:inherit; border-radius:3px; padding:0 2px }
+
+/* busca */
+.resultados{ list-style:none; margin:0; padding:0; display:grid; gap:8px }
+.resultados a{ display:grid; gap:4px; text-decoration:none; color:var(--tinta); background:var(--folha); border:1px solid var(--linha); border-radius:12px; padding:12px 16px }
+.resultados a:hover{ border-color:var(--acento) }
+.resultados b{ font:500 18px var(--f-doc) } .resultados code{ color:var(--tinta2); font-size:11.5px } .resultados span{ font-size:13.5px; color:var(--tinta2) }
+.mesa[data-cena="org"] svg{ min-width:900px }
+#gaveta .k{ font:600 11px var(--f-dado); letter-spacing:.1em; text-transform:uppercase; color:var(--tinta2) }
