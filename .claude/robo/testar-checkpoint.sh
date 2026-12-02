@@ -35,9 +35,15 @@ case "$url" in
     num="${url##*/}"; jq ".[] | select(.number == $num)" < "$GH_ISSUES" | jq -r "${filtro:-.}" ;;
   *issues*)
     # Paginação de verdade: GH_POR_PAGINA itens por página (padrão 100), como o GitHub.
+    # GH_INSTAVEL=<arq>: na 1ª leitura completa, a página 2 em diante vem deslocada de 1 item (uma
+    # issue fechada entre as páginas), e o mais antigo some — o caso da paginação não atômica.
     pg="$(printf '%s' "$url" | grep -oE '[?&]page=[0-9]+' | grep -oE '[0-9]+$' || echo 1)"
-    k="${GH_POR_PAGINA:-100}"
-    jq "if type == \"array\" then .[($pg-1)*$k : $pg*$k] else . end" < "$GH_ISSUES" | jq -r "${filtro:-.}" ;;
+    k="${GH_POR_PAGINA:-100}"; d=0
+    if [ -n "${GH_INSTAVEL:-}" ]; then
+      [ "$pg" = 1 ] && echo x >> "$GH_INSTAVEL"
+      [ "$(wc -l < "$GH_INSTAVEL")" = 1 ] && [ "$pg" -gt 1 ] && d=1
+    fi
+    jq "if type == \"array\" then .[($pg-1)*$k+$d : $pg*$k+$d] else . end" < "$GH_ISSUES" | jq -r "${filtro:-.}" ;;
   *) echo "dublê: url inesperada $url" >&2; exit 1 ;;
 esac
 DUBLE
@@ -317,6 +323,11 @@ git switch -q "$R2"; git merge -q --no-ff --no-edit pr-x; m=$(git rev-parse HEAD
 s="$(cp_ raia2 fatias 25)"; confere "fatia trazida por merge conta como FEITA" bash -c '! printf "%s" "$1" | grep -q "FATIA 2 FALTA"' _ "$s"
 git revert --no-edit -m 1 "$m" >/dev/null
 s="$(cp_ raia2 fatias 25)"; confere "revert do merge do PR (botão do GitHub) volta a fatia a FALTA" tem "$s" "FATIA 2 FALTA"
+git revert --no-edit "$(git rev-parse HEAD)" >/dev/null
+s="$(cp_ raia2 fatias 25)"; confere "revert do revert (o código voltou) devolve a fatia a FEITA" bash -c '! printf "%s" "$1" | grep -q "FATIA 2 FALTA"' _ "$s"
+inst="$base/instavel"; : > "$inst"
+s="$(GH_POR_PAGINA=2 GH_INSTAVEL="$inst" bash "$script" raia2 reservas 2>&1)"
+confere "paginação instável: relê até duas leituras iguais e não perde reserva" tem "$s" "RESERVAS-OK 13"
 s="$(cp_ raia2 fatias 13)"; rc=$?; confere "reserva sem fatias numeradas → PAROU 7, não '0/0 feitas'" test "$rc" = 7
 
 # === placar ========================================================================================

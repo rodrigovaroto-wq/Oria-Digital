@@ -178,6 +178,18 @@ SEM='<sem-lista>'
 # perdia as MAIS ANTIGAS — reservas que ganham o desempate, bloqueios que travam o merge (revisor,
 # ciclos 1 e 2 das raias). Teto explícito de 10 páginas (1.000 abertos): acima, para.
 issues_abertas() {
+  # Duas leituras completas iguais, até 3 tentativas: a paginação não é atômica, e uma issue
+  # fechada entre a página 1 e a 2 empurra a de número 101 para fora das duas (revisor, ciclo 3).
+  local a b t
+  a="$(issues_uma_vez "$1")" || exit 7
+  for t in 1 2 3; do
+    b="$(issues_uma_vez "$1")" || exit 7
+    [ "$a" = "$b" ] && { printf '%s' "$b"; return 0; }
+    a="$b"
+  done
+  parou "a lista de issues mudou em 4 leituras seguidas — tente de novo" 7
+}
+issues_uma_vez() {
   local p pagina saida=""
   for p in 1 2 3 4 5 6 7 8 9 10 11; do
     [ "$p" -le 10 ] || parou "mais de 1.000 issues e PRs abertos — o teto da listagem" 7
@@ -432,13 +444,25 @@ case "$modo" in
     # Um commit está revertido se algum commit da história diz "This reverts commit <ele>", ou
     # "This reverts commit <M>" de um MERGE M que o trouxe (o botão Revert do GitHub e o
     # `git revert -m 1` citam o merge do PR, não as fatias — revisor, verificação final).
+    # Um commit está revertido se um commit VIVO o reverte: "This reverts commit <ele>", ou de um
+    # MERGE que o trouxe pelo 2º pai (botão Revert do GitHub, `git revert -m 1`). Vivo = não
+    # revertido por sua vez: o revert do revert devolve o código, e a fatia volta a FEITA (revisor,
+    # verificação final das raias: sem isso, o Plan refazia fatias vivas na main). Teto: 6 níveis.
+    pares="$(git log --format=%H -F --grep="This reverts commit " HEAD | while IFS= read -r c; do
+      git log -1 --format=%B "$c" | grep -oE 'This reverts commit [0-9a-f]{7,40}' | awk -v c="$c" '{print c, $4}'
+    done)"
     revertida() {
-      local alvo="$1" r
-      git log --format=%H -F --grep="This reverts commit $alvo" HEAD | grep -q . && return 0
-      for r in $(git log --format=%B -F --grep="This reverts commit " HEAD | grep -oE 'This reverts commit [0-9a-f]{7,40}' | awk '{print $4}' | sort -u); do
-        git rev-parse -q --verify "$r^2" >/dev/null 2>&1 || continue
-        git merge-base --is-ancestor "$alvo" "$r^2" 2>/dev/null && ! git merge-base --is-ancestor "$alvo" "$r^1" 2>/dev/null && return 0
-      done
+      local alvo="$1" d="${2:-0}" c x xf
+      [ "$d" -le 6 ] || return 1
+      while read -r c x; do
+        [ -n "$c" ] || continue
+        xf="$(git rev-parse -q --verify "$x^{commit}" 2>/dev/null)" || continue
+        if [ "$xf" = "$alvo" ] || { git rev-parse -q --verify "$xf^2" >/dev/null 2>&1 \
+             && git merge-base --is-ancestor "$alvo" "$xf^2" 2>/dev/null \
+             && ! git merge-base --is-ancestor "$alvo" "$xf^1" 2>/dev/null; }; then
+          revertida "$c" $((d + 1)) || return 0
+        fi
+      done <<< "$pares"
       return 1
     }
     # Quais fatias da reserva #N estão feitas. "Feita" = existe na história de HEAD um commit com a
