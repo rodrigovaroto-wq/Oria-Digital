@@ -87,7 +87,12 @@ morre 20 min antes do B: se o A for cortado, o B vê um batimento de 20 min ou m
 ```bash
 date +%s > /tmp/robo-inicio      # o relógio do orçamento; a sessão não vê o medidor de uso
 git fetch -q origin main
+test "$(git rev-parse --is-shallow-repository)" = false || git fetch -q --unshallow origin
 ```
+
+O clone do container é raso. Uma branch de raia atravessa dias; sem a história inteira, não há
+merge-base com a main, e o `git merge origin/main` do fechamento e o `fora` morrem com "no merge
+base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
 
 1. **Batimento.** Antes de tocar em qualquer branch, confira se há outro turno vivo **nesta
    raia**. O script lê só o espelho da sua raia; outra raia viva não aparece aqui, e é normal:
@@ -243,10 +248,12 @@ git fetch -q origin main
    `Robô: trabalho — <item> [raia N]`:
 
    ```bash
-   gh api 'repos/rodrigovaroto-wq/Oria-Digital/issues?state=open&per_page=100' --jq '.[] | select(.pull_request | not) | select(.title | startswith("Robô: trabalho —")) | "#\(.number) \(.title)\n\(.body)\n---"'
+   bash .claude/robo/checkpoint.sh <sel> reservas
    ```
 
-   Erro do `gh` → pare e notifique. Erro não é "nenhuma reserva".
+   Ele pagina a API (o endpoint mistura PRs e vem do mais novo ao mais antigo), imprime cada
+   reserva com o título e os caminhos, e termina com `RESERVAS-OK <n>`. Sem essa linha, ou com
+   `CHECKPOINT PAROU`, pare e notifique: erro não é "nenhuma reserva".
 
    Despache `subagent_type: "Plan"` com `model: "opus"`. Entregue:
    - o `<quadro>` e a "Fila do dono";
@@ -280,7 +287,8 @@ git fetch -q origin main
 2. **`NENHUM ITEM POSSÍVEL`** → a raia encerra **sem gastar mais limite**. Escreva o motivo no
    "Próximo passo exato" do `<quadro>` e faça o "Salvar e sair" (passo 4.2). No turno B, se a
    branch já tem commits que não estão na main, vá para o passo 4.3 em vez disso: o fechamento
-   ainda tem o que fechar.
+   ainda tem o que fechar. **Notifique** sempre ("Oria raia <N>: sem item possível — <motivo>"):
+   uma raia ociosa calada é igual a uma raia que não rodou (regra 7).
 3. **Reserve antes de executar.** Item continuado da sua reserva → pule para o passo 2. Item
    novo → escreva o corpo em `/tmp/robo-reserva.md`, exatamente nesta forma (o `checkpoint.sh`
    lê a seção "Arquivos" linha a linha, um caminho entre crases por linha):
@@ -342,10 +350,22 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
   - `FORA-OK 0` → commite.
   - `FORA-OK n` com n > 0 → a fatia tocou arquivo fora da lista reservada (as linhas `FORA`
     dizem quais). **Pare o item**, sem commitar a fatia:
-    1. abra a pergunta `Robô: bloqueio — <item> tocou arquivo fora da reserva <marca>` (passo
-       3), com as linhas `FORA` e as alternativas: ampliar a reserva (se o arquivo não estiver
-       reservado por outra raia), refazer a fatia sem ele, ou o dono decidir;
-    2. faça o "Salvar e sair" (passo 4.2). A fatia segue na foto.
+    1. Já existe `Robô: bloqueio —` aberta para este item e esta raia? Comente nela
+       `[robô] tocou de novo: <linhas FORA>` em vez de abrir outra. Senão, abra a pergunta
+       `Robô: bloqueio — <item> tocou arquivo fora da reserva <marca>` (passo 3), com as linhas
+       `FORA` e as alternativas: ampliar a reserva (se o arquivo não estiver reservado por
+       outra raia), refazer a fatia sem ele, ou o dono decidir.
+    2. Guarde a fatia fora do espelho e tire-a da árvore. Sem isso, o próximo turno a
+       restauraria e abriria o mesmo bloqueio todo dia:
+
+       ```bash
+       bash .claude/robo/checkpoint.sh <branch> guardar <número da issue de bloqueio>
+       ```
+
+       Só depois de `GUARDADA em claude/robo-salvo-bloqueio-<n>`: comente o nome dessa branch
+       na issue e descarte a fatia (`git reset -q --hard HEAD && git clean -fdq`). Sem
+       `GUARDADA` → regra 4, sem descartar nada.
+    3. Faça o "Salvar e sair" (passo 4.2).
   - `CHECKPOINT PAROU` → regra 4.
 - **Arquivos compartilhados.** O `/fechar` da etapa 4 **não edita** `ESTADO.md`,
   `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md` nem `HANDOFF.md`: três raias editando o topo
