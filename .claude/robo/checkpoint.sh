@@ -1,73 +1,70 @@
 #!/usr/bin/env bash
-# Checkpoint do robô: a cada 10 minutos, commita e empurra o que estiver na árvore.
+# Checkpoint do robô: a cada 10 minutos, uma FOTO da árvore inteira vai para a branch-espelho
+# `<branch>-salvo`. A branch de trabalho não é tocada.
 #
 # POR QUE EXISTE. A sessão não enxerga o próprio medidor de uso: quando o limite de 5h corta, ela
 # para no meio, sem aviso, e o container é descartado depois. Decisão do dono (02/12/2026):
 # commit de tudo a cada 10 minutos — o corte passa a custar no máximo 10 minutos de trabalho.
 #
-# POR QUE O PUSH NÃO DISPARA CI. O `suites.yml` só roda em `pull_request` e em push na `main`;
-# a branch do robô só ganha PR no fechamento do dia, e o fechamento DESLIGA este script antes.
+# POR QUE NUMA BRANCH-ESPELHO, E NÃO NA DE TRABALHO. As três primeiras versões commitavam
+# `wip(checkpoint)` na própria branch e depois fundiam esses commits na fatia com reset + force-
+# push. Três ciclos de revisão independente acharam 11, 10 e 6 defeitos, quase todos nesse
+# mecanismo: wip enterrado por um commit normal, lease velho que virava alarme falso, descarte
+# que apagava o quadro, checkpoint commitando no meio de merge. A foto num índice temporário não
+# toca o índice nem o histórico da branch de trabalho; ali só entram commits de fatia, com push
+# simples. Não sobra fusão, nem force-push, nem wip para chegar à main.
 #
-# POR QUE ELE MORRE EM VEZ DE SEGUIR. Na 1ª versão, push recusado (remoto à frente, proxy) só
-# imprimia num log que ninguém lê e o loop seguia: o turno inteiro "com checkpoint" e o remoto
-# parado no primeiro commit — reproduzido pelo revisor em 02/12/2026. Agora qualquer condição que
-# impeça o checkpoint de cumprir o papel encerra com código ≠ 0, e a tarefa em segundo plano que
-# termina reacorda a sessão (regra 7: checkpoint que não roda não pode parecer ligado).
+# POR QUE A FOTO TEM O HEAD COMO PAI. É o que permite ao próximo turno saber se ela ainda vale:
+# pai igual à ponta da branch de trabalho = trabalho não commitado que o corte deixou. Pai
+# diferente = foto velha, já coberta por commits.
 #
-# QUEM PARA ELE. O `/turno` o desliga (TaskStop) antes de fundir checkpoints e antes de encerrar.
-# Não há trava por arquivo: verificar-e-depois-agir deixava uma volta em andamento bater no
-# `reset --soft` da fusão.
+# POR QUE ELE MORRE EM VEZ DE SEGUIR. Push recusado só num log que ninguém lê deixava o turno
+# inteiro "com checkpoint" e o remoto parado (reproduzido em 02/12/2026). Agora qualquer falha
+# encerra com código ≠ 0, e a tarefa em segundo plano que termina reacorda a sessão (regra 7).
 #
-# Uso: bash .claude/robo/checkpoint.sh <branch>   (rodar em segundo plano)
+# Uso: bash .claude/robo/checkpoint.sh <branch>            (em segundo plano, a cada 10 min)
+#      ROBO_UMA=1 bash .claude/robo/checkpoint.sh <branch>  (uma foto só, e sai)
 set -u
 branch="${1:?informe a branch}"
 raiz="$(git rev-parse --show-toplevel)"
 cd "$raiz" || exit 1
-gitdir="$(git rev-parse --git-dir)"
+gitdir="$(git rev-parse --absolute-git-dir)"
 intervalo="${ROBO_CHECKPOINT_SEG:-600}"
 
-empurrar() {
+fotografar() {
+  local idx tree foto espera
+  idx="$(mktemp)"
+  # Índice temporário: o `git add -A` aqui não disputa o index.lock do turno nem muda o que ele
+  # deixou preparado para o commit. Com conflito em curso, a foto grava os marcadores — é uma
+  # foto, não vai para a branch de trabalho.
+  cp "$gitdir/index" "$idx" 2>/dev/null || true
+  GIT_INDEX_FILE="$idx" git add -A || { rm -f "$idx"; echo "CHECKPOINT PAROU: git add falhou" >&2; exit 5; }
+  tree="$(GIT_INDEX_FILE="$idx" git write-tree)" || { rm -f "$idx"; echo "CHECKPOINT PAROU: write-tree falhou" >&2; exit 5; }
+  rm -f "$idx"
+  # Foto nova a cada volta, mesmo com a árvore igual: a data dela é o BATIMENTO que o próximo
+  # turno lê para saber se esta sessão ainda está viva (/turno passo 0.1).
+  foto="$(git commit-tree "$tree" -p HEAD -m "foto $(TZ=America/Sao_Paulo date '+%F %H:%M') de $branch")" \
+    || { echo "CHECKPOINT PAROU: commit-tree falhou" >&2; exit 5; }
   for espera in 2 4 8 16; do
-    if git push -q -u origin "$branch"; then
-      git rev-parse HEAD > /tmp/robo-ultimo-push
+    # Force é seguro AQUI e só aqui: a branch-espelho guarda uma foto só, a última.
+    if git push -q -f origin "$foto:refs/heads/$branch-salvo"; then
+      echo "foto $foto ($(date +%H:%M))"
       return 0
     fi
     sleep "$espera"
   done
-  echo "CHECKPOINT PAROU: push de $branch recusado 4 vezes — o trabalho não está no remoto" >&2
+  echo "CHECKPOINT PAROU: push da foto recusado 4 vezes — o trabalho não está no remoto" >&2
   exit 3
 }
 
-pulos=0
+atual="$(git rev-parse --abbrev-ref HEAD)"
+[ "$atual" = "$branch" ] || { echo "CHECKPOINT PAROU: HEAD em '$atual', esperava '$branch'" >&2; exit 4; }
+fotografar   # a primeira foto sai na hora: é o sinal positivo de que o checkpoint funciona
+# ROBO_UMA=1: só esta foto e sai (o fim do turno com fatia aberta usa isto).
+[ -n "${ROBO_UMA:-}" ] && exit 0
 while true; do
   sleep "$intervalo"
-  # git ocupado nesta volta: pula. Merge, revert, cherry-pick ou rebase em curso: commitar agora
-  # gravaria marcadores de conflito e um merge que a fusão depois achata (reproduzido em 02/12).
-  # Mas pular sem teto deixava o checkpoint "ligado" sem fazer nada: com um index.lock órfão ou
-  # um MERGE_HEAD abandonado, 5 voltas, 0 commits, nenhuma saída (revisor, ciclo 2). Na 3ª volta
-  # pulada seguida (30 min sem proteção), ele morre e reacorda a sessão.
-  ocupado=""
-  for estado in index.lock MERGE_HEAD REVERT_HEAD CHERRY_PICK_HEAD rebase-merge rebase-apply; do
-    [ -e "$gitdir/$estado" ] && ocupado="$estado" && break
-  done
-  if [ -n "$ocupado" ]; then
-    pulos=$((pulos + 1))
-    if [ "$pulos" -ge 3 ]; then
-      echo "CHECKPOINT PAROU: git ocupado há $pulos voltas seguidas ($ocupado)" >&2
-      exit 5
-    fi
-    continue
-  fi
-  pulos=0
   atual="$(git rev-parse --abbrev-ref HEAD)"
-  if [ "$atual" != "$branch" ]; then
-    echo "CHECKPOINT PAROU: HEAD em '$atual', esperava '$branch'" >&2
-    exit 4
-  fi
-  if [ -n "$(git status --porcelain)" ]; then
-    git add -A
-    n="$(git diff --cached --name-only | wc -l | tr -d ' ')"
-    git commit -q --no-verify -m "wip(checkpoint): $(TZ=America/Sao_Paulo date +%H:%M) — ${n} arquivo(s)" || continue
-  fi
-  [ "$(git rev-parse HEAD)" = "$(cat /tmp/robo-ultimo-push 2>/dev/null)" ] || empurrar
+  [ "$atual" = "$branch" ] || { echo "CHECKPOINT PAROU: HEAD em '$atual', esperava '$branch'" >&2; exit 4; }
+  fotografar
 done
