@@ -103,6 +103,9 @@ Sem `RESERVAS-OK`, ou erro do `gh` → pare e notifique. Os 100 PRs fechados mai
 folgado um dia de três raias; uma reserva cujo PR saiu dessa janela fica aberta, nunca fechada
 por engano. Para cada reserva `#R` de raia não viva: algum PR
 fundido tem `#R` no título, como palavra inteira (`#R` seguido de espaço ou fim, nunca `#R0`)?
+- (O título do PR traz reservas `[CONCLUÍDA]` e `[DESCARTADA]`; as duas se fecham igual. Na
+  consolidação, a descartada entra no `ESTADO.md` como "descartado e revertido em #<PR>", e o
+  item segue pendente no plano.)
 - Sim, **e a consolidação desse PR já está na main** (`git grep -qF "#<N>" origin/main --
   ESTADO.md`) → comente `[robô] integrada no PR #<N>` e feche a issue
   (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<R> -f state=closed --jq .state`

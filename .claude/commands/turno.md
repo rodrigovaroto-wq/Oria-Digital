@@ -58,7 +58,10 @@ morre 20 min antes do B: se o A for cortado, o B vê um batimento de 20 min ou m
    main entre 04:30 e 05:00, quando nenhuma raia está viva. Outra raia viva é normal: ela tem
    outra branch e outro espelho. Uma sessão que acordou fora do seu turno (resposta do dono,
    aviso atrasado) não roda `git` nenhum: siga o passo 3.3.
-2. **Commit é só de fatia**, com a mensagem completa da regra 6, seguido de `git push`. O push
+2. **Commit é só de fatia**, com a mensagem completa da regra 6, seguido de `git push`. A
+   **última linha** da mensagem é `Reserva: #<r> fatia <k>` — a reserva do item e o número da
+   fatia na seção "## Fatias" dela. É por essa linha exata que o `checkpoint.sh fatias` sabe o
+   que está feito; sem ela, a fatia conta como não feita. O push
    da branch de trabalho é sempre simples. Nunca use `-f` nem `--force-with-lease`.
    Os 10 minutos não são problema seu: a foto cuida deles (passo 0.5).
 3. **Push recusado.** Tente até 3 vezes.
@@ -236,13 +239,14 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      muda no plano>`, registre a decisão em "Respondidas" no `<quadro>` e feche a issue
      (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -f state=closed`).
      A decisão entra no registro de decisões pelo `/fechar`.
-     **A decisão pede trabalho no item** ("reverter as fatias", "corrigir de outro jeito",
-     "refazer sem o arquivo")? Antes de fechar a issue, acrescente à seção "## Fatias" do corpo
-     da reserva do item a fatia que a decisão pede, citando a issue (`- reverter <o quê> —
-     decisão da #<n>`), com o mesmo GET + `test -s` + PATCH do "Ampliar". É essa fatia nova que
-     faz o Plan continuar o item: sem ela, a reserva parecia "sem fatia faltando", o Plan
-     escolhia outro item e o fechamento levava à main o que o dono mandou reverter (revisor,
-     ciclo de vida da reserva). Decisão "parar o item" → passo 1.5 (reverter e liberar).
+     **A decisão pede trabalho a mais no item** ("corrigir de outro jeito", "refazer sem o
+     arquivo")? Antes de fechar a issue, acrescente à seção "## Fatias" do corpo da reserva do
+     item a fatia que a decisão pede, com o **próximo número** e citando a issue
+     (`<k>. <o quê> — decisão da #<n>`), com o mesmo GET + `test -s` + PATCH do "Ampliar". É a
+     fatia nova, ainda sem commit, que faz o Plan continuar o item.
+     **A decisão desfaz o item** ("reverter as fatias", "parar o item", "não fazer")? → passo
+     1.5, descartar. Nunca vire "reverter" em fatia nova: o item terminaria "concluído" com efeito
+     zero na main, e o integrador o consolidaria como feito (revisor, verificação final).
      **Bloqueio por FORA respondido com "ampliar"?** Faça a ampliação aqui, **antes** de fechar
      a issue (passo 2, "Ampliar"; a reserva é a `#<r>` citada no corpo do bloqueio, não o
      bloqueio). `COLISAO-OK 0` → feche e siga; o item volta a ser `[EM CURSO]`, e o Plan refaz
@@ -288,9 +292,9 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    Peça:
    - **reserva aberta da sua raia `[EM CURSO]` (passo 1.6), SEM `Robô: bloqueio —` aberto
      sobre ela e SEM pergunta aberta (`Robô:` de qualquer tipo) cuja seção "Bloqueia" cite o
-     item?** Continue nela: o mesmo item, as fatias da seção "## Fatias" do corpo que ainda
-     não têm commit na história da branch (`git log`, sem faixa: fatia de dia anterior já está
-     na main) e a lista de arquivos dela. Item com bloqueio ou pergunta aberta está bloqueado
+     item?** Continue nela: o mesmo item, as fatias que
+     `bash .claude/robo/checkpoint.sh <sel> fatias <r>` mostra como `FALTA` (sem
+     `FATIAS-OK` → pare e notifique) e a lista de arquivos dela. `[DESCARTADA]` não se continua. Item com bloqueio ou pergunta aberta está bloqueado
      como qualquer outro: a reserva fica aberta (os arquivos seguem dele) e o Plan escolhe
      outro. Uma pergunta comum que bloqueia a próxima fatia também conta: sem isso, o robô
      fazia a fatia escolhendo sozinho o que tinha perguntado;
@@ -362,22 +366,36 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      Volte ao passo 1.1 **uma vez**, com as reservas relidas. Segunda colisão →
      `NENHUM ITEM POSSÍVEL: colisão de reserva` (passo 1.2).
    - `CHECKPOINT PAROU` → regra 4.
-5. **Item descartado** (o dono mandou parar, ou o item não vai mais ser feito) → primeiro
-   **reverta as fatias dele que estão na branch e ainda não estão na main** (`git revert
-   --no-edit <sha>` de cada uma, da mais nova para a mais velha, como fatia: commit + push).
-   Só então libere a reserva do mesmo jeito, com `[robô] liberada — <motivo>`. Liberada com as
-   fatias na branch, os arquivos do item ficavam mudados sem reserva: o `fora` do item seguinte
-   os acusava, e o fechamento não fundia (revisor, ciclo de vida da reserva). Reserva concluída **não** se fecha aqui: quem a fecha é o
+5. **Item descartado** (o dono mandou reverter ou parar, ou o item não vai mais ser feito):
+   1. `bash .claude/robo/checkpoint.sh <sel> fatias <r>` diz o que está feito.
+   2. Nenhuma `FEITA` → libere já: comente `[robô] liberada — <motivo>` e feche a issue,
+      conferindo `closed`.
+   3. Alguma `FEITA` → reverta **todas** as feitas, inclusive as que já entraram na main num
+      PR anterior, num commit só: `git revert --no-commit <sha mais novo> … <sha mais velho>`
+      (os shas completos de `git log --format=%H -F --grep="Reserva: #<r> fatia"`, das que o
+      modo deu `FEITA`) e `git commit` com a mensagem da regra 6, uma linha
+      `This reverts commit <sha>.` por fatia (é por ela que o `fatias` sabe que foi revertida) e
+      a última linha `Reserva: #<r> descarte`; depois `git push`. Reverter só o
+      que estava na branch deixava na main metade de um item que o dono mandou parar, calado
+      (revisor, verificação final). Depois, marque a reserva como descartada:
+
+      `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Descartada\n%s\n' "<motivo>" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- --jq .number < /tmp/robo-reserva.md`
+
+      A reserva `[DESCARTADA]` **não** se fecha aqui: ela segura os arquivos até os reverts
+      entrarem na main. O fechamento a põe no título do PR, e o integrador a fecha e registra no
+      `ESTADO.md` "descartado e revertido em #<PR>". Notifique o dono com a lista dos commits
+      revertidos. Reserva concluída **não** se fecha aqui: quem a fecha é o
    integrador, quando o PR que a contém entra na main.
-6. **Concluída ou em curso.** A reserva diz o estado do item no próprio corpo: com a seção
-   `## Concluída`, o `reservas` a mostra `[CONCLUÍDA]`; sem ela, `[EM CURSO]`. O Plan só continua
-   `[EM CURSO]`; o fechamento só põe `[CONCLUÍDA]` no título do PR, e é pelo título que o
-   integrador fecha a reserva. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
+6. **Concluída, descartada ou em curso.** A reserva diz o estado do item no próprio corpo: com a
+   seção `## Concluída`, o `reservas` a mostra `[CONCLUÍDA]`; com `## Descartada`,
+   `[DESCARTADA]`; sem nenhuma, `[EM CURSO]`. O Plan só continua `[EM CURSO]`; o fechamento põe
+   `[CONCLUÍDA]` e `[DESCARTADA]` no título do PR, e é pelo título que o integrador fecha a
+   reserva. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
    revisão final com zero achados: marcada antes, um item que o "pare e relate" devolvia ao dono
    (que podia mandar reverter) já saía `[CONCLUÍDA]`, o Plan não o continuava e o merge seguinte
    levava à main o que o dono mandou reverter (revisor, verificação do ciclo 3). O Plan que vê
-   uma reserva `[EM CURSO]` sem fatia faltando (toda fatia de "## Fatias" com commit na história,
-   `git log` sem faixa) responde "item já terminado — falta só o
+   uma reserva `[EM CURSO]` com `FATIAS-OK k/k` (nenhuma `FALTA`) responde "item já terminado —
+   falta só o
    fechamento" e escolhe outro item.
 
 ## 2. Executar

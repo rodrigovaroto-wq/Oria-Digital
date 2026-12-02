@@ -185,14 +185,18 @@ e recusado é a regra 3. Use o template, a trilha, as fatias, medido × suposto 
 à mão. Cole a saída literal dos revisores do ciclo zero, com o SHA de `/tmp/robo-revisado`. O
 corpo do PR vai num arquivo em `/tmp`.
 
-**O título traz a raia e só as reservas CONCLUÍDAS nesta branch.** A marca se escreve **aqui**,
-depois da revisão final com zero achados (passo 2), e nunca antes: reserva da sua raia
-`[EM CURSO]` em que **toda** fatia da seção "## Fatias" do corpo tem commit na história de HEAD
-(`git log`, sem faixa: um item que atravessou um dia com merge tem fatias que já estão na main,
-e `origin/main..HEAD` não as mostra) e sem pergunta nem bloqueio aberto sobre o item →
-acrescente a seção `## Concluída` ao corpo dela:
+**O título traz a raia e só as reservas CONCLUÍDAS ou DESCARTADAS.** A marca de concluída se
+escreve **aqui**, depois da revisão final com zero achados (passo 2), e nunca antes. Para cada
+reserva da sua raia `[EM CURSO]` sem pergunta nem bloqueio aberto sobre o item:
 
-`gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<n> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Concluída\n%s\n' "$(git rev-parse HEAD)" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@- --jq .number < /tmp/robo-reserva.md`
+```bash
+bash .claude/robo/checkpoint.sh <sel> fatias <r>
+```
+
+Só `FATIAS-OK k/k` (toda fatia com commit vivo `Reserva: #<r> fatia <k>`, em qualquer ponto da
+história, inclusive o que já entrou na main) marca a reserva:
+
+`gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Concluída\n%s\n' "$(git rev-parse HEAD)" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- --jq .number < /tmp/robo-reserva.md`
 
 Tem de imprimir o número da issue; sem isso, notifique, e a reserva fica fora do título hoje
 (amanhã o fechamento tenta de novo). Depois liste:
@@ -201,7 +205,7 @@ Tem de imprimir o número da issue; sem isso, notifique, e a reserva fica fora d
 bash .claude/robo/checkpoint.sh <sel> reservas
 ```
 
-Entram no título as da sua `<marca>` com `[CONCLUÍDA]` (sem `RESERVAS-OK` → caminho "sem
+Entram no título as da sua `<marca>` com `[CONCLUÍDA]` ou `[DESCARTADA]` (sem `RESERVAS-OK` → caminho "sem
 merge": erro não é "nenhuma reserva"). Ex.: `robô raia 2 — 2026-12-03 — reservas
 #341 #345`. É pelo `#<n>` no título que o integrador fecha a reserva, e ele não distingue item
 pela metade: reserva de item que continua amanhã, ou bloqueado, **não** entra no título — se

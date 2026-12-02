@@ -226,11 +226,12 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   não servia: nenhum leitor do script lê comentários.
   Com todas as abertas no título, o merge de um dia fechava a reserva de um item pela metade, e
   a raia perdia os arquivos dele no meio (ciclo 3 de revisão).
-- **A seção "## Fatias" da reserva é a lista do que falta.** Decisão do dono que pede trabalho
-  (reverter, corrigir) vira fatia nova nela, antes de fechar o bloqueio; o item só é
-  concluído com toda fatia com commit na história (`git log` sem faixa). Item descartado tem as
-  fatias revertidas antes de liberar a reserva. Sem isso, "reverter" era registrado e ninguém
-  revertia, e o merge seguinte levava o item à main.
+- **Fatia feita = commit vivo com a linha `Reserva: #<r> fatia <k>`** (`checkpoint.sh fatias`).
+  "Algum commit parecido na história" marcava concluído item revertido, item refeito depois de
+  descartado, e fatia de nome comum ("regerar o grafo" casa 13 commits da main). Decisão do dono
+  que pede trabalho a mais vira fatia numerada nova na reserva; decisão que desfaz o item o
+  DESCARTA: reverte toda fatia feita (inclusive a que já está na main), marca `## Descartada`,
+  e a reserva fecha como a concluída, com o PR na main e "descartado e revertido" no ESTADO.
 - **A reserva só fecha quando a consolidação dela está na main.** Fechada no merge do PR da
   raia, com o PR do integrador ainda esperando o dono, o Plan das outras raias via o item
   pendente no plano da main e sem reserva, e o refazia.
