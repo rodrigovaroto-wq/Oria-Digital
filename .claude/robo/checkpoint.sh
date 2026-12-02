@@ -12,6 +12,7 @@
 #   bash .claude/robo/checkpoint.sh <raia>   lista       as branches de trabalho DESTA raia (erro ≠ vazio)
 #   bash .claude/robo/checkpoint.sh <branch> fora        arquivos mudados fora das reservas da raia
 #   bash .claude/robo/checkpoint.sh <raia>   colisao N   a reserva #N bate em reserva mais antiga?
+#   bash .claude/robo/checkpoint.sh <raia>   reservas    as reservas abertas de todas as raias (paginadas)
 #
 # POR QUE RAIAS (decisão do dono, 02/12/2026). Três contas trabalham ao mesmo tempo no mesmo plano.
 # Cada raia tem a própria branch e o próprio espelho; a raia vem do NOME da branch, então um
@@ -340,6 +341,13 @@ case "$modo" in
       [ "$coberto" = s ] || { echo "FORA $f"; fora=$((fora + 1)); }
     done < <(printf '%s\n' "$mudados" | sort -u)
     echo "FORA-OK $fora"
+    ;;
+  reservas)
+    # As reservas abertas de TODAS as raias, paginadas, para o Plan e o integrador: uma linha por
+    # caminho, "#<issue> <marca> <caminho>" (caminho vazio = reserva sem lista, colide com tudo).
+    todas="$(reservas_abertas)" || exit 7
+    printf '%s\n' "$todas" | awk -F'\t' 'NF { printf "#%s %s %s\n", $1, $2, ($3 == "" ? "(sem lista de arquivos)" : $3) }'
+    echo "RESERVAS-OK $(printf '%s\n' "$todas" | awk -F'\t' 'NF { print $1 }' | sort -u | grep -c . || true)"
     ;;
   colisao)
     n="${3:?informe o número da issue de reserva}"
