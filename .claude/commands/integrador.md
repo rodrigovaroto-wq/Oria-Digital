@@ -115,23 +115,24 @@ fundido tem `#R` no título, como palavra inteira (`#R` seguido de espaço ou fi
   preço de não duplicar trabalho.
 - Não → deixe aberta.
 
-**Reserva `[DESCARTADA]`** (item cancelado pelo dono; `/turno` passo 1.5) segue outra regra, sem
-PR: feche-a com `[robô] cancelamento registrado` quando **as duas** coisas valem:
-1. a linha exata do cancelamento está **dentro** da seção "Cancelados pelo dono" do quadro
-   compartilhado da main — tem de imprimir `registrado`:
+**Reserva `[DESCARTADA]`** (item cancelado pelo dono; `/turno` passo 1.5) segue outra regra.
+O registro do cancelamento é um comentário na própria reserva,
+`[robô] cancelamento registrado no PR #<I>`, escrito no passo 4 quando o PR do integrador com a
+linha dela é aberto. Ler o comentário, e não a seção do quadro, separa "ainda não registrada" de
+"o dono apagou a linha para retomar o item": pelo texto da seção, a linha apagada era regravada
+toda noite (revisor, rodada 3 dos ajustes). Feche a reserva com `[robô] cancelamento concluído`
+quando **as duas** coisas valem:
+1. ela tem o comentário `[robô] cancelamento registrado no PR #<I>` e o PR #<I> está fundido
+   (`gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<I> --jq .merged` imprime `true`);
+2. nenhuma branch de trabalho da raia dona tem, fora da main, mudança além dos quadros. Para
+   cada branch que o `lista` da raia mostra, o comando tem de imprimir `diff-ok` e `limpo`:
 
    ```bash
-   git grep -h -A200 '^## Cancelados pelo dono' origin/main -- .claude/robo/QUADRO.md | sed '1d;/^## /,$d' | grep -qF "(reserva #<R>," && echo registrado
+   git fetch -q origin <ela> && d="$(git -c core.quotePath=false diff --name-only origin/main...FETCH_HEAD)" && echo diff-ok && { printf '%s\n' "$d" | grep -vxF -e <quadro da raia> -e .claude/robo/QUADRO.md | grep -q . && echo sujo || echo limpo; }
    ```
 
-   Nem o `#<R>` solto no `ESTADO.md` (uma consolidação anterior pode citar a reserva "em
-   curso"), nem o arquivo inteiro: o mesmo `QUADRO.md` é o quadro da raia 1, e uma linha em
-   "Respondidas" no formato `(reserva #<R>, …` passava no teste sem o cancelamento escrito na
-   seção (revisores, rodadas 1 e 2 dos ajustes; reproduzido);
-2. nenhuma branch de trabalho da raia dona tem, fora da main, mudança além dos quadros: para
-   cada branch que o `lista` da raia mostra,
-   `git fetch -q origin <ela> && git -c core.quotePath=false diff --name-only origin/main...FETCH_HEAD | grep -vxF -e <quadro da raia> -e .claude/robo/QUADRO.md`
-   sem saída. Qualquer outra mudança (fatia do item ou correção de revisão sem a linha
+   Sem `diff-ok` (fetch ou diff falhou) → deixe aberta: a saída vazia de um comando que falhou
+   não prova branch limpa (revisor, rodada 3 dos ajustes; reproduzido com fetch recusado). Qualquer outra mudança (fatia do item ou correção de revisão sem a linha
    `Reserva:`) pode tocar os arquivos da reserva; fechada antes, outra raia os reservaria com
    esse trabalho a caminho. Os quadros ficam de fora porque todo "Salvar e sair" os commita, e
    uma branch só com quadro nunca vira PR: sem a exceção, a reserva não fecharia nunca.
@@ -148,10 +149,11 @@ arquivos compartilhados, `/turno` passo 2). Quem os escreve é você.
    raia fundido minutos antes do PR do integrador, e fora dele, nunca seria consolidado, e a
    reserva dele nunca fecharia (revisor, ciclo de vida da reserva). Liste pelos 100 PRs fechados
    mais recentes; um PR que sai dessa janela sem consolidação vai na notificação do passo 6.
-   - **Os cancelamentos a registrar:** cada reserva `[DESCARTADA]` aberta (modo `reservas`)
-     cuja linha ainda não está **dentro** da seção "Cancelados pelo dono" de
-     `.claude/robo/QUADRO.md` da sua branch (o comando do passo 2, com `HEAD` no lugar de
-     `origin/main`).
+   - **Os cancelamentos a registrar:** cada reserva `[DESCARTADA]` aberta (modo `reservas`) sem
+     o comentário `[robô] cancelamento registrado no PR #<I>`, ou cujo PR #<I> foi fechado sem
+     merge (`.merged` = `false` e `.state` = `closed`). Os comentários:
+     `gh api 'repos/rodrigovaroto-wq/Oria-Digital/issues/<R>/comments?per_page=100' --jq '.[].body'`
+     (erro → não registre nem feche: deixe para amanhã e registre o motivo).
    - PRs a consolidar ou cancelamentos a registrar → passos 3.2 a 3.4, com os dois.
    - Nenhum dos dois, mas a sua branch tem commits que não estão na main e não há PR aberto
      dela (um integrador anterior consolidou e parou às 05:00 antes de abrir o PR) → passo 4.
@@ -180,6 +182,8 @@ arquivos compartilhados, `/turno` passo 2). Quem os escreve é você.
      do plano que eles mexeram, com a evidência (o cancelado como "cancelado pelo dono"). Nada
      "provavelmente feito": sem evidência no PR, **NÃO CONFERIDO**.
 4. Commit (mensagem da regra 6: o que entrou, de quais PRs, quais cancelamentos) e `git push`.
+   Os comentários `[robô] cancelamento registrado no PR #<I>` saem no passo 4 (fechar o PR),
+   logo depois de o PR existir.
 
 ## 4. Fechar o PR do integrador
 
@@ -190,7 +194,9 @@ Siga `.claude/commands/fechamento-do-dia.md` com estas diferenças:
 - **Passo 1.3** (`fora`): não se aplica. O integrador não reserva item; o diff dele tem de ser
   só `ESTADO.md`, o plano e a seção "Cancelados pelo dono" de `.claude/robo/QUADRO.md`.
   Qualquer outro arquivo → caminho "sem merge".
-- **Passo 3**: título `integrador AAAA-MM-DD — PRs #a #b`, com os PRs consolidados.
+- **Passo 3**: título `integrador AAAA-MM-DD — PRs #a #b`, com os PRs consolidados. Aberto o PR,
+  comente em cada reserva cujo cancelamento ele registra `[robô] cancelamento registrado no
+  PR #<I>` (com o número deste PR).
 - **Passo 5.3**: sem `ligado`, não escreva quadro nenhum; o PR entra na notificação do passo 5.
 - **Caminho "sem merge"**: feche o PR só por achado no 3º ciclo ou conflito; registre o motivo
   no comentário de fechamento (`[robô] …`), não em quadro.

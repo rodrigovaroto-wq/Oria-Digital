@@ -80,7 +80,7 @@ cria branch quando não há nenhuma.
 4. Restaure (`/turno` passo 0.4) e ligue o checkpoint (`/turno` passo 0.5).
 5. Se houve `RESTAURADO`: **antes** de fechar a fatia, leia as respostas do dono da sua raia
    (`/turno` passo 0.7, inteiro, inclusive o 1.5 se houver cancelamento). Item da fatia
-   cancelado → descarte-a (`git reset -q --hard HEAD && git clean -fdq`). Senão, feche-a ou
+   cancelado → descarte só a fatia, sem levar junto o que você já escreveu no `<quadro>` neste turno: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>` (acrescente `.claude/robo/QUADRO.md` se escreveu nele), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido). Senão, feche-a ou
    descarte-a, como no bloco do turno B. Sem isso, uma resposta "cancelar" dada depois do corte
    do B era ignorada pela rede, que fundia a fatia feita depois da ordem de parar (revisor,
    rodada 2 dos ajustes).

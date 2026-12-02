@@ -61,7 +61,8 @@ Nenhum.
 <!-- Só o integrador escreve aqui (/integrador passo 3.3), uma linha por item cancelado:
      - <item> (reserva #<R>, decisão da #<n>, AAAA-MM-DD) — o que já tinha entrado fica
      O Plan das três raias recebe esta seção em todo turno e nunca escolhe um item listado.
-     Para retomar um item, o dono apaga a linha dele e pede o item de novo. -->
+     Para retomar um item, o dono apaga a linha dele e pede o item de novo (reserva nova); o
+     integrador não a regrava, porque lê o registro no comentário da reserva antiga. -->
 
 Nenhum.
 
