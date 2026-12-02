@@ -31,7 +31,7 @@ escreveu na branch.** Não escreva mais nada, notifique e encerre.
 2. Se você é a rede: o dia já fechou sem merge? Então encerre sem notificar.
 
    ```bash
-   git fetch -q origin <ela> && git show FETCH_HEAD:.claude/robo/QUADRO.md | grep -F "dia sem merge $(TZ=America/Sao_Paulo date +%F)"
+   git fetch -q origin <ela> && git show FETCH_HEAD:"$(git ls-files --full-name .claude/robo/QUADRO.md)" | grep -F "dia sem merge $(TZ=America/Sao_Paulo date +%F)"
    ```
 
 3. Entre na branch. Se ela já existe localmente (turno B, mesma sessão), o local não pode estar

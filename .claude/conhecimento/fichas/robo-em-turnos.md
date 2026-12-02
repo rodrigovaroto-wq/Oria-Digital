@@ -57,8 +57,12 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   próximo item. Um turno parado esperando resposta queima a janela sem trabalho nenhum. A
   resposta fica numa issue, e não na branch, porque cada turno é uma sessão nova. Na 1ª versão,
   "responda nesta sessão" punha a sessão do turno A a commitar na branch enquanto o turno B
-  rodava. O revisor mostrou que a fusão de A apagaria os commits de B. **Abrir e comentar issue
-  depende de autorização do dono, ainda pendente em 02/12/2026.**
+  rodava. O revisor mostrou que a fusão de A apagaria os commits de B. O dono autorizou o
+  robô a abrir e comentar issues neste repositório (02/12/2026, na conversa). Ele pediu que
+  cada pergunta traga contexto, alternativas, uma recomendação e resposta livre, e não um menu
+  de seleção. O formato está no passo 4 do `/turno`. **O GitHub não notifica o dono:** o robô
+  age com o login dele, e ninguém é avisado das próprias ações. O aviso vem pelo app do
+  Claude.
 - **Uma branch, uma sessão.** O orçamento em minutos é disciplina do próprio Sonnet e não
   impede o turno A de seguir vivo às 12:50. Por isso há travas duras:
   - hora-limite: A às 12:00, B às 16:30;
