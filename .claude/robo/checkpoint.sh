@@ -165,7 +165,8 @@ sobrepoe() {
   return 1
 }
 
-# As reservas abertas de TODAS as raias, uma linha por caminho: "<issue>\t<marca>\t<caminho>\t<título>".
+# As reservas abertas de TODAS as raias, uma linha por caminho:
+# "<issue>\t<marca>\t<caminho>\t<título>\t<concluida|em-curso>".
 # Sem caminho (reserva sem lista, ou glob) o campo é "<sem-lista>", nunca vazio: tab é espaço para
 # o `read`, e dois tabs seguidos colapsavam, deslocando o título para o lugar do caminho.
 SEM='<sem-lista>'
@@ -188,7 +189,7 @@ issues_abertas() {
 }
 
 reservas_abertas() {
-  local linhas pagina p n t b titulo corpo m caminhos c tipo
+  local linhas pagina p n t b titulo corpo m caminhos c tipo est
   # Paginado de verdade: o endpoint conta PRs junto e vem do mais novo ao mais antigo, então com
   # mais de 100 abertos as reservas MAIS ANTIGAS sumiam — justamente as que ganham o desempate
   # (revisor, ciclo 1 das raias). Teto explícito de 10 páginas (1.000 abertos): acima, para.
@@ -200,7 +201,12 @@ reservas_abertas() {
     [ -n "$m" ] || m='[sem raia]'
     caminhos="$(printf '%s\n' "$corpo" | tr -d '\r' | awk '/^## /{dentro=($0 ~ /^## Arquivos/); next} dentro && /^- `[^`]+`/ { sub(/^- `/, ""); sub(/`.*$/, ""); print }')"
     titulo="$(printf '%s' "$titulo" | tr '\t\n' '  ')"
-    if [ -z "$caminhos" ]; then printf '%s\t%s\t%s\t%s\n' "$n" "$m" "$SEM" "$titulo"; continue; fi
+    # Item concluído = a seção "## Concluída" no corpo da reserva (/turno passo 2). No corpo, e não
+    # num comentário, porque o corpo é o que este script lê: um comentário não chegava ao Plan nem
+    # ao fechamento, e o PR saía sem reserva no título — reserva aberta para sempre (revisor,
+    # verificação do ciclo 3 das raias).
+    if printf '%s\n' "$corpo" | tr -d '\r' | grep -qx '## Concluída'; then est=concluida; else est=em-curso; fi
+    if [ -z "$caminhos" ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$m" "$SEM" "$titulo" "$est"; continue; fi
     printf '%s\n' "$caminhos" | while IFS= read -r c; do
       # Forma do caminho (revisor, ciclo 1: `N8N/lib` contra `N8N/lib/a.mjs` dava COLISAO-OK 0):
       # `./` sai; pasta que existe na main sem `/` no fim ganha o `/`; glob não é comparável e
@@ -218,7 +224,7 @@ reservas_abertas() {
         elif [ -z "$tipo" ]; then case "${c##*/}" in *.*) ;; *) c="$c/" ;; esac
         fi
       fi
-      printf '%s\t%s\t%s\t%s\n' "$n" "$m" "$c" "$titulo"
+      printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$m" "$c" "$titulo" "$est"
     done
   done <<< "$linhas"
 }
@@ -423,7 +429,7 @@ case "$modo" in
     # As reservas abertas de TODAS as raias, paginadas, para o Plan e o integrador: por reserva,
     # um cabeçalho "#<issue> <título>" e os caminhos embaixo ("(sem lista de arquivos)" colide com tudo).
     todas="$(reservas_abertas)" || exit 7
-    printf '%s\n' "$todas" | awk -F'\t' 'NF && !visto[$1]++ { printf "#%s %s\n", $1, $4 }
+    printf '%s\n' "$todas" | awk -F'\t' 'NF && !visto[$1]++ { printf "#%s %s [%s]\n", $1, $4, ($5 == "concluida" ? "CONCLUÍDA" : "EM CURSO") }
       NF { printf "    %s\n", ($3 == "<sem-lista>" ? "(sem lista de arquivos)" : $3) }'
     echo "RESERVAS-OK $(printf '%s\n' "$todas" | awk -F'\t' 'NF { print $1 }' | sort -u | grep -c . || true)"
     ;;
