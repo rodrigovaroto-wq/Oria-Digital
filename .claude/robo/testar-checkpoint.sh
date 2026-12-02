@@ -308,6 +308,15 @@ git revert --no-edit "$um" >/dev/null
 s="$(cp_ raia2 fatias 25)"; confere "fatia revertida volta a FALTA" tem "$s" "FATIA 1 FALTA"
 echo x > b.txt; git add b.txt; git commit -qm "regerar o grafo — Reserva: #25 fatia 2 citada no meio da linha"
 s="$(cp_ raia2 fatias 25)"; confere "menção no meio da linha não conta como fatia feita" tem "$s" "FATIA 2 FALTA"
+# Revert de PR inteiro (merge): o botão Revert do GitHub cita o sha do MERGE, não o da fatia.
+base_m=$(git rev-parse HEAD); git switch -q -c pr-x
+echo d > d.txt; git add d.txt; git commit -qm "fatia dois de verdade
+
+Reserva: #25 fatia 2"
+git switch -q "$R2"; git merge -q --no-ff --no-edit pr-x; m=$(git rev-parse HEAD)
+s="$(cp_ raia2 fatias 25)"; confere "fatia trazida por merge conta como FEITA" bash -c '! printf "%s" "$1" | grep -q "FATIA 2 FALTA"' _ "$s"
+git revert --no-edit -m 1 "$m" >/dev/null
+s="$(cp_ raia2 fatias 25)"; confere "revert do merge do PR (botão do GitHub) volta a fatia a FALTA" tem "$s" "FATIA 2 FALTA"
 s="$(cp_ raia2 fatias 13)"; rc=$?; confere "reserva sem fatias numeradas → PAROU 7, não '0/0 feitas'" test "$rc" = 7
 
 # === placar ========================================================================================

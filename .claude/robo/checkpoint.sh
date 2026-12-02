@@ -429,6 +429,18 @@ case "$modo" in
     echo "PERGUNTAS-OK $(printf '%s\n' "$p" | grep -c . || true)"
     ;;
   fatias)
+    # Um commit está revertido se algum commit da história diz "This reverts commit <ele>", ou
+    # "This reverts commit <M>" de um MERGE M que o trouxe (o botão Revert do GitHub e o
+    # `git revert -m 1` citam o merge do PR, não as fatias — revisor, verificação final).
+    revertida() {
+      local alvo="$1" r
+      git log --format=%H -F --grep="This reverts commit $alvo" HEAD | grep -q . && return 0
+      for r in $(git log --format=%B -F --grep="This reverts commit " HEAD | grep -oE 'This reverts commit [0-9a-f]{7,40}' | awk '{print $4}' | sort -u); do
+        git rev-parse -q --verify "$r^2" >/dev/null 2>&1 || continue
+        git merge-base --is-ancestor "$alvo" "$r^2" 2>/dev/null && ! git merge-base --is-ancestor "$alvo" "$r^1" 2>/dev/null && return 0
+      done
+      return 1
+    }
     # Quais fatias da reserva #N estão feitas. "Feita" = existe na história de HEAD um commit com a
     # linha exata "Reserva: #N fatia K" que nenhum commit posterior reverteu ("This reverts commit
     # <sha>"). Por que a convenção: "há um commit parecido na história" marcava concluído item
@@ -445,7 +457,7 @@ case "$modo" in
       for sha in $(git log --format=%H -F --grep="Reserva: #$n fatia $k" HEAD); do
         # A linha tem de ser exata (fatia 1 não casa fatia 10), e o commit não pode estar revertido.
         git log -1 --format=%B "$sha" | grep -qx "Reserva: #$n fatia $k" || continue
-        git log --format=%H -F --grep="This reverts commit $sha" HEAD | grep -q . && continue
+        revertida "$sha" && continue
         achou="$sha"; break
       done
       if [ -n "$achou" ]; then echo "FATIA $k FEITA ${achou:0:7}"; feitas=$((feitas + 1)); else echo "FATIA $k FALTA"; fi
