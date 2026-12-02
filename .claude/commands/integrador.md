@@ -79,7 +79,7 @@ integrador, onde o laço fotografa):
 2. `git fetch -q origin <ref> && git worktree add -f /tmp/integrador-<N> FETCH_HEAD` e, dentro
    de `/tmp/integrador-<N>`: `git switch -C <ref>` e `git merge --no-edit origin/main`.
 3. Conflito → as regras do `/fechamento-do-dia` passo 1 (derivado se regera, nunca à mão;
-   `ESTADO.md`, plano, "Fila do dono", `.claude/memory/MEMORY.md` e
+   `ESTADO.md`, plano, "Fila do dono", "Cancelados pelo dono", `.claude/memory/MEMORY.md` e
    `Business Plan/07_decisoes/README.md` mantêm as duas entradas, e a linha "Migration mais
    nova" fica só a de número maior; outro arquivo →
    `git merge --abort`, pule o PR e registre "conflito em <arquivo>").
@@ -117,15 +117,24 @@ fundido tem `#R` no título, como palavra inteira (`#R` seguido de espaço ou fi
 
 **Reserva `[DESCARTADA]`** (item cancelado pelo dono; `/turno` passo 1.5) segue outra regra, sem
 PR: feche-a com `[robô] cancelamento registrado` quando **as duas** coisas valem:
-1. a linha exata do cancelamento está na seção "Cancelados pelo dono" do quadro compartilhado
-   da main (`git grep -qF "(reserva #<R>," origin/main -- .claude/robo/QUADRO.md`). Não use o
-   `#<R>` solto no `ESTADO.md`: uma consolidação anterior pode citar a reserva como "em curso",
-   e o teste passaria sem o cancelamento escrito (revisor, rodada 1 dos ajustes);
-2. nenhuma branch de trabalho da raia dona está à frente da main: para cada branch que o
-   `lista` da raia mostra, `git fetch -q origin <ela>` e `git log --oneline origin/main..FETCH_HEAD`
-   vazio. Qualquer commit dela fora da main (fatia do item ou correção de revisão sem a linha
+1. a linha exata do cancelamento está **dentro** da seção "Cancelados pelo dono" do quadro
+   compartilhado da main — tem de imprimir `registrado`:
+
+   ```bash
+   git grep -h -A200 '^## Cancelados pelo dono' origin/main -- .claude/robo/QUADRO.md | sed '1d;/^## /,$d' | grep -qF "(reserva #<R>," && echo registrado
+   ```
+
+   Nem o `#<R>` solto no `ESTADO.md` (uma consolidação anterior pode citar a reserva "em
+   curso"), nem o arquivo inteiro: o mesmo `QUADRO.md` é o quadro da raia 1, e uma linha em
+   "Respondidas" no formato `(reserva #<R>, …` passava no teste sem o cancelamento escrito na
+   seção (revisores, rodadas 1 e 2 dos ajustes; reproduzido);
+2. nenhuma branch de trabalho da raia dona tem, fora da main, mudança além dos quadros: para
+   cada branch que o `lista` da raia mostra,
+   `git fetch -q origin <ela> && git -c core.quotePath=false diff --name-only origin/main...FETCH_HEAD | grep -vxF -e <quadro da raia> -e .claude/robo/QUADRO.md`
+   sem saída. Qualquer outra mudança (fatia do item ou correção de revisão sem a linha
    `Reserva:`) pode tocar os arquivos da reserva; fechada antes, outra raia os reservaria com
-   esse trabalho ainda a caminho.
+   esse trabalho a caminho. Os quadros ficam de fora porque todo "Salvar e sair" os commita, e
+   uma branch só com quadro nunca vira PR: sem a exceção, a reserva não fecharia nunca.
 
 ## 3. Consolidar no `ESTADO.md` e no plano
 
@@ -139,17 +148,14 @@ arquivos compartilhados, `/turno` passo 2). Quem os escreve é você.
    raia fundido minutos antes do PR do integrador, e fora dele, nunca seria consolidado, e a
    reserva dele nunca fecharia (revisor, ciclo de vida da reserva). Liste pelos 100 PRs fechados
    mais recentes; um PR que sai dessa janela sem consolidação vai na notificação do passo 6.
-   - Nenhum PR novo, **mas a sua branch tem commits que não estão na main e não há PR aberto
-     dela** (um integrador anterior consolidou e parou às 05:00 antes de abrir o PR) → vá
-     direto ao passo 4. Sem isso, a consolidação ficava presa na branch para sempre, e o
-     `ESTADO.md` e o plano da main — de onde o Plan das três raias escolhe o item —
-     envelheciam calados (revisor, ciclo 1 das raias).
    - **Os cancelamentos a registrar:** cada reserva `[DESCARTADA]` aberta (modo `reservas`)
-     cujo `(reserva #<R>,` ainda não está na seção "Cancelados pelo dono" de
-     `.claude/robo/QUADRO.md` da sua branch.
+     cuja linha ainda não está **dentro** da seção "Cancelados pelo dono" de
+     `.claude/robo/QUADRO.md` da sua branch (o comando do passo 2, com `HEAD` no lugar de
+     `origin/main`).
    - PRs a consolidar ou cancelamentos a registrar → passos 3.2 a 3.4, com os dois.
    - Nenhum dos dois, mas a sua branch tem commits que não estão na main e não há PR aberto
-     dela → passo 4.
+     dela (um integrador anterior consolidou e parou às 05:00 antes de abrir o PR) → passo 4.
+     Sem isso, a consolidação ficava presa na branch para sempre.
    - Nada disso → pule para o passo 5.
 2. **As fontes, sem reler nada inteiro.** Para cada PR `#N`: o corpo
    (`gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> --jq .body`) e o resumo que a raia gravou
@@ -244,7 +250,8 @@ Ex.: "Oria integrador: prontos: #350 (integrador). Atualizados com a main, head 
 - Escrever numa branch de raia com batimento de menos de 15 min, ou depois das 05:00.
 - Force-push. Só o checkpoint força, e só no espelho `claude/robo-salvo-integrador`.
 - Resolver conflito de derivado à mão, ou de arquivo fora do regime do `/fechamento-do-dia`
-  passo 1 (derivado, `ESTADO.md`, o plano, a "Fila do dono", `.claude/memory/MEMORY.md`,
+  passo 1 (derivado, `ESTADO.md`, o plano, a "Fila do dono", os "Cancelados pelo dono",
+  `.claude/memory/MEMORY.md`,
   `Business Plan/07_decisoes/README.md`).
 - Fechar reserva cujo PR não está na main, ou abrir reserva.
 - Aplicar migration em produção, republicar o n8n ou fazer deploy.

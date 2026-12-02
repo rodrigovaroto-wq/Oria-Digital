@@ -78,7 +78,12 @@ cria branch quando não há nenhuma.
    ```
 
 4. Restaure (`/turno` passo 0.4) e ligue o checkpoint (`/turno` passo 0.5).
-5. Se houve `RESTAURADO`: feche a fatia ou descarte-a, como no bloco do turno B.
+5. Se houve `RESTAURADO`: **antes** de fechar a fatia, leia as respostas do dono da sua raia
+   (`/turno` passo 0.7, inteiro, inclusive o 1.5 se houver cancelamento). Item da fatia
+   cancelado → descarte-a (`git reset -q --hard HEAD && git clean -fdq`). Senão, feche-a ou
+   descarte-a, como no bloco do turno B. Sem isso, uma resposta "cancelar" dada depois do corte
+   do B era ignorada pela rede, que fundia a fatia feita depois da ordem de parar (revisor,
+   rodada 2 dos ajustes).
 
 **Só o quadro mudou?** (turno B e rede) Uma branch que só tem commit de quadro (um turno sem
 item possível, por exemplo) não vira PR:
