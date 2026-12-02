@@ -11,7 +11,8 @@ Turno A de 02/12/2026: ler os "Próximos 2 passos" no topo do
 
 ## Perguntas abertas ao dono
 
-<!-- Formato: - **P<n>** (AAAA-MM-DD, turno) — pergunta. Recomendação: … Bloqueia: <item>. -->
+<!-- Formato: - **#<issue>** (AAAA-MM-DD, turno) — pergunta curta. Bloqueia: <item>.
+     A resposta do dono vive na issue; o passo 0.5 do /turno a lê. -->
 
 Nenhuma.
 
