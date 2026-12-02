@@ -1,12 +1,21 @@
 #!/usr/bin/env bash
 # Checkpoint do robô: FOTO da árvore inteira no espelho `claude/robo-salvo`, fora da branch de
-# trabalho. Quatro modos, todos aqui para que a lógica delicada seja testada uma vez, e não
+# trabalho. Os modos moram todos aqui para que a lógica delicada seja testada uma vez, e não
 # reinterpretada por quem lê o /turno:
 #
 #   bash .claude/robo/checkpoint.sh <branch> laco HH:MM  foto agora e a cada 10 min, até HH:MM de SP
 #   bash .claude/robo/checkpoint.sh <branch> uma         uma foto só, e sai
 #   bash .claude/robo/checkpoint.sh -        batimento   minutos desde a última foto, de qualquer branch
 #   bash .claude/robo/checkpoint.sh <branch> restaurar   traz de volta o que o turno cortado deixou
+#   bash .claude/robo/checkpoint.sh -        hora HH:MM  hora de SP agora, e se HH:MM já passou
+#   bash .claude/robo/checkpoint.sh -        lista       as branches de trabalho do robô (erro ≠ vazio)
+#
+# POR QUE O MODO `hora`. A máquina está em UTC e todas as horas-limite são de São Paulo; `date`
+# puro dava 15:51 quando eram 12:51 em SP, e o turno B se achava atrasado ao começar (revisor,
+# 02/12/2026). `TZ=... date` não casa com a allowlist. A hora de SP sai daqui.
+#
+# POR QUE O MODO `lista`. `gh api | sed | grep` devolvia 1 tanto para "nenhuma branch" quanto
+# para falha do gh (sem pipefail): um 5xx às 07:40 fazia o turno A criar uma 2ª branch ativa.
 #
 # POR QUE FOTO NUM ESPELHO. Decisão do dono (02/12/2026): commit de tudo a cada 10 min. As três
 # primeiras versões commitavam wip na branch de trabalho e fundiam com reset + force-push; três
@@ -23,11 +32,11 @@
 # há sessão viva, e o turno que chega para. Custo: um deploy de Preview da Vercel por foto, a
 # menos que o dono configure a Vercel para ignorar o espelho (ver a ficha `robo-em-turnos`).
 #
-# POR QUE O LAÇO SAI SOZINHO ANTES DE 105 MIN (com 600 s, aos 100). Tarefa em segundo plano neste harness morre no limite
+# POR QUE O LAÇO SAI SOZINHO ANTES DE ROBO_DURACAO_SEG (6300 s; com fotos de 600 s, aos 100 min). Tarefa em segundo plano neste harness morre no limite
 # de tempo (padrão 30 min, máximo 2 h) — e morta, ela não diz nada além da última foto. Saindo
 # antes, com uma linha que manda religar, o turno sabe o que fazer (regra 7).
 # POR QUE O LAÇO RECEBE A HORA-LIMITE. Sem ela, um turno cortado pelo limite de uso deixava o
-# laço vivo até 105 min depois do último religamento: às 12:50 o turno B lia "batimento 9 min"
+# laço vivo por até 110 min depois do último religamento (versão de então): às 12:50 o turno B lia "batimento 9 min"
 # e desistia (revisor, 02/12/2026). Depois da hora-limite o laço sai calado (FIM), e o turno
 # não o religa.
 set -u
@@ -73,7 +82,7 @@ fotografar() {
     # Force só aqui, no espelho, que guarda uma foto só. O push leva junto os commits de fatia
     # que ainda não subiram (são ancestrais da foto) — é o que o modo restaurar recupera.
     if git push -q -f origin "$foto:refs/heads/$espelho"; then
-      echo "foto $foto ($(date +%H:%M))"
+      echo "foto $foto ($(date -d '3 hours ago' +%H:%M) de SP)"
       return 0
     fi
     sleep "$espera"
@@ -133,7 +142,15 @@ case "$modo" in
         git merge -q --ff-only "$pai" || parou "não consegui avançar até os commits da foto" 9
         echo "AVANCEI: $(git rev-list --count "$ponta..$pai") commit(s) de fatia que não tinham subido — dê git push"
       elif git merge-base --is-ancestor "$pai" "$ponta"; then
-        echo "IGNORADA: foto velha, já coberta por commits"; exit 0
+        # "Pai ancestral da ponta" só prova que a foto é velha se o que ela mudou já está na
+        # ponta. O "Salvar e sair" commita SÓ o QUADRO por cima de uma fatia aberta; se a foto
+        # `uma` não sai depois (corte, push recusado), a fatia só existe nesta foto — e a 1ª
+        # versão a descartava como "velha" (reproduzido pelo revisor, 02/12/2026).
+        mudados="$(git diff --name-only "$pai" "$foto")"
+        if [ -z "$mudados" ] || git diff --quiet "$foto" "$ponta" -- $mudados; then
+          echo "IGNORADA: foto velha, já coberta por commits"; exit 0
+        fi
+        parou "a foto tem mudanças que não estão na ponta (fatia aberta de um turno cortado?) — o dono decide; foto $foto" 11
       else
         parou "foto e branch divergiram (pai $pai, ponta $ponta) — o dono decide" 10
       fi
@@ -144,6 +161,18 @@ case "$modo" in
       git restore --source="$foto" --staged --worktree . || parou "restore falhou" 9
       echo "RESTAURADO: a fatia interrompida está na árvore"
     fi
+    ;;
+  hora)
+    hhmm="${3:?informe HH:MM de São Paulo}"
+    limite=$(date -d "$(date -d '3 hours ago' +%F) $hhmm -0300" +%s) || parou "hora inválida: $hhmm" 2
+    if [ "$(date +%s)" -ge "$limite" ]; then situacao=PASSOU; else situacao="FALTAM $(( (limite - $(date +%s)) / 60 )) min"; fi
+    echo "AGORA $(date -d '3 hours ago' +%H:%M) de SP — $hhmm: $situacao"
+    ;;
+  lista)
+    refs="$(gh api "repos/rodrigovaroto-wq/Oria-Digital/git/matching-refs/heads/claude/robo-" --jq '.[].ref')" \
+      || parou "gh api da lista de branches falhou" 7
+    printf '%s\n' "$refs" | sed 's#^refs/heads/##' | grep -E '^claude/robo-[0-9]{4}-[0-9]{2}-[0-9]{2}$' || true
+    echo "LISTA-OK"
     ;;
   *)
     parou "modo desconhecido: $modo" 2
