@@ -37,6 +37,7 @@ chmod a+w Supabase Supabase/schema.sql
 node --test 'N8N/test/*.test.mjs'
 node --test 'Leitor/test/*.test.mjs'          # o leitor de arquivos oficiais (F2T): SPED, XML fiscal, CNAB, OFX
 node --test '.claude/hooks/test/*.test.mjs'   # os hooks do agente também têm suíte, e ela é portão
+bash .claude/robo/testar-checkpoint.sh        # o checkpoint do robô: raias, foto, restauração, reserva
 node --test 'Supabase/test/*.test.mjs'       # a tradução de "não perguntei a produção" em veredito
 ./portal/node_modules/.bin/tsx portal/scripts/verificar-export.mts
 ./portal/node_modules/.bin/tsx portal/scripts/verificar-apresentacao.mts

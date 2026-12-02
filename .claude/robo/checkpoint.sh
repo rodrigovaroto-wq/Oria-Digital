@@ -1,14 +1,38 @@
 #!/usr/bin/env bash
-# Checkpoint do robô: FOTO da árvore inteira no espelho `claude/robo-salvo`, fora da branch de
-# trabalho. Os modos moram todos aqui para que a lógica delicada seja testada uma vez, e não
-# reinterpretada por quem lê o /turno:
+# Checkpoint do robô: FOTO da árvore inteira no espelho da raia, fora da branch de trabalho. Os
+# modos moram todos aqui para que a lógica delicada seja testada uma vez, e não reinterpretada por
+# quem lê o /turno. O primeiro argumento é a branch de trabalho, ou o seletor da raia quando o
+# modo não precisa de branch (`-` = raia 1, `raia2`, `raia3`, `integrador`):
 #
 #   bash .claude/robo/checkpoint.sh <branch> laco HH:MM  foto agora e a cada 10 min, até HH:MM de SP
 #   bash .claude/robo/checkpoint.sh <branch> uma         uma foto só, e sai
-#   bash .claude/robo/checkpoint.sh -        batimento   minutos desde a última foto, de qualquer branch
+#   bash .claude/robo/checkpoint.sh <raia>   batimento   minutos desde a última foto DESTA raia
 #   bash .claude/robo/checkpoint.sh <branch> restaurar   traz de volta o que o turno cortado deixou
 #   bash .claude/robo/checkpoint.sh -        hora HH:MM  hora de SP agora, e se HH:MM já passou
-#   bash .claude/robo/checkpoint.sh -        lista       as branches de trabalho do robô (erro ≠ vazio)
+#   bash .claude/robo/checkpoint.sh <raia>   lista       as branches de trabalho DESTA raia (erro ≠ vazio)
+#   bash .claude/robo/checkpoint.sh <branch> fora        arquivos mudados fora das reservas da raia
+#   bash .claude/robo/checkpoint.sh <raia>   colisao N   a reserva #N bate em reserva mais antiga?
+#
+# POR QUE RAIAS (decisão do dono, 02/12/2026). Três contas trabalham ao mesmo tempo no mesmo plano.
+# Cada raia tem a própria branch e o próprio espelho; a raia vem do NOME da branch, então um
+# turno não consegue fotografar no espelho de outro. Com um espelho só, a foto da raia 2
+# sobrescrevia a da raia 1: o batimento da 1 lia a sessão da 2 como "viva" e desistia, e o
+# `restaurar` da 1 dava IGNORADA e perdia a fatia cortada (medido em `testar-checkpoint.sh`).
+#
+#   | Raia       | Branch de trabalho              | Espelho                      |
+#   |------------|---------------------------------|------------------------------|
+#   | 1          | claude/robo-AAAA-MM-DD          | claude/robo-salvo            |
+#   | 2          | claude/robo-2-AAAA-MM-DD        | claude/robo-salvo-2          |
+#   | 3          | claude/robo-3-AAAA-MM-DD        | claude/robo-salvo-3          |
+#   | integrador | claude/robo-integrador-AAAA-MM-DD | claude/robo-salvo-integrador |
+#
+# A raia 1 mantém os nomes de antes das raias: as tarefas agendadas da conta pessoal chamam
+# "/turno A" sem raia e ninguém vai editá-las.
+#
+# POR QUE OS MODOS `fora` E `colisao`. A reserva de item é uma issue "Robô: trabalho — … [raia N]"
+# com a lista de arquivos; duas raias só trabalham ao mesmo tempo com listas disjuntas (regra do
+# 03-onda-paralela.md). Comparar duas listas de caminho, com pasta e espaço no nome, é conta que
+# o Sonnet erraria em prosa sem dar erro nenhum.
 #
 # POR QUE O MODO `hora`. A máquina está em UTC e todas as horas-limite são de São Paulo; `date`
 # puro dava 15:51 quando eram 12:51 em SP, e o turno B se achava atrasado ao começar (revisor,
@@ -23,14 +47,15 @@
 # feito num ÍNDICE TEMPORÁRIO, com o HEAD como pai, empurrado com force para o espelho. A branch
 # de trabalho e o índice do turno não são tocados.
 #
-# POR QUE UM ESPELHO SÓ, PERMANENTE. O proxy git desta nuvem não deixa apagar branch (medido em
-# 02/12/2026: `git push --delete` e `DELETE git/refs` recusados com 403) e também não aceita ref
-# fora de refs/heads (403). Um espelho por dia se acumularia para sempre. A foto diz no assunto
-# de qual branch é, e o modo `restaurar` ignora foto de outra branch.
+# POR QUE UM ESPELHO POR RAIA, PERMANENTE. O proxy git desta nuvem não deixa apagar branch (medido
+# em 02/12/2026: `git push --delete` e `DELETE git/refs` recusados com 403) e também não aceita
+# ref fora de refs/heads (403). Um espelho por dia se acumularia para sempre. A foto diz no
+# assunto de qual branch é, e o modo `restaurar` ignora foto de outra branch.
 #
 # POR QUE A FOTO SAI MESMO SEM MUDANÇA. A data dela é o BATIMENTO: foto com menos de 15 min =
-# há sessão viva, e o turno que chega para. Custo: um deploy de Preview da Vercel por foto, a
-# menos que o dono configure a Vercel para ignorar o espelho (ver a ficha `robo-em-turnos`).
+# há sessão viva NESTA raia, e o turno que chega para. Outra raia viva é normal. Custo: um
+# deploy de Preview da Vercel por foto, a menos que a Vercel ignore os espelhos
+# (`portal/vercel.json`, padrão `claude/robo-salvo*`).
 #
 # POR QUE O LAÇO SAI SOZINHO ANTES DE ROBO_DURACAO_SEG (6300 s; com fotos de 600 s, aos 100 min). Tarefa em segundo plano neste harness morre no limite
 # de tempo (padrão 30 min, máximo 2 h) — e morta, ela não diz nada além da última foto. Saindo
@@ -40,16 +65,85 @@
 # e desistia (revisor, 02/12/2026). Depois da hora-limite o laço sai calado (FIM), e o turno
 # não o religa.
 set -u
-branch="${1:?informe a branch (ou - no modo batimento)}"
-modo="${2:?informe o modo: laco | uma | batimento | restaurar}"
-espelho=claude/robo-salvo
+alvo="${1:?informe a branch (ou o seletor da raia: - | raia2 | raia3 | integrador)}"
+modo="${2:?informe o modo: laco | uma | batimento | restaurar | hora | lista | fora | colisao}"
+repo=rodrigovaroto-wq/Oria-Digital
+data_re='[0-9]{4}-[0-9]{2}-[0-9]{2}'
+
+parou() { echo "CHECKPOINT PAROU: $1" >&2; exit "$2"; }
+
+# A raia sai do nome da branch, nunca de um argumento à parte: assim não há como pedir a foto da
+# branch da raia 2 no espelho da raia 1. Branch fora dos quatro padrões é erro, e não "raia 1":
+# na versão de uma raia só, qualquer nome ia para o espelho único.
+if [[ "$alvo" =~ ^claude/robo-$data_re$ ]]; then raia=1; branch="$alvo"
+elif [[ "$alvo" =~ ^claude/robo-([23])-$data_re$ ]]; then raia="${BASH_REMATCH[1]}"; branch="$alvo"
+elif [[ "$alvo" =~ ^claude/robo-integrador-$data_re$ ]]; then raia=integrador; branch="$alvo"
+else
+  branch=-
+  case "$alvo" in
+    -|raia1) raia=1 ;;
+    raia2) raia=2 ;;
+    raia3) raia=3 ;;
+    integrador) raia=integrador ;;
+    *) parou "'$alvo' não é branch de raia nem seletor (- | raia2 | raia3 | integrador)" 2 ;;
+  esac
+fi
+case "$raia" in
+  1) espelho=claude/robo-salvo; branch_re="^claude/robo-$data_re\$"
+     quadro=.claude/robo/QUADRO.md; marca='[raia 1]' ;;
+  2|3) espelho="claude/robo-salvo-$raia"; branch_re="^claude/robo-$raia-$data_re\$"
+     quadro=".claude/robo/raias/$raia/QUADRO.md"; marca="[raia $raia]" ;;
+  integrador) espelho=claude/robo-salvo-integrador; branch_re="^claude/robo-integrador-$data_re\$"
+     quadro=-; marca='[integrador]' ;;
+esac
+case "$modo" in
+  uma|laco|restaurar|fora)
+    [ "$branch" != - ] || parou "o modo $modo precisa da branch de trabalho, não do seletor '$alvo'" 2 ;;
+esac
+
 raiz="$(git rev-parse --show-toplevel)"
 cd "$raiz" || exit 1
 gitdir="$(git rev-parse --absolute-git-dir)"
 intervalo="${ROBO_CHECKPOINT_SEG:-600}"
 duracao="${ROBO_DURACAO_SEG:-6300}"
 
-parou() { echo "CHECKPOINT PAROU: $1" >&2; exit "$2"; }
+# Arquivos que toda raia toca e que têm regime próprio (consolidados pelo integrador, ou
+# derivados regerados no merge com a main). Não contam para reserva nem para colisão.
+compartilhado() {
+  case "$1" in
+    ESTADO.md|HANDOFF.md|"Business Plan/06_execucao/PLANO_DE_EXECUCAO.md"|.claude/conhecimento/grafo.jsonl) return 0 ;;
+  esac
+  return 1
+}
+
+# Dois caminhos da reserva se sobrepõem se são iguais ou se um é pasta (termina em /) que
+# contém o outro. Comparação literal: "$a"* entre aspas não expande glob.
+sobrepoe() {
+  [ "$1" = "$2" ] && return 0
+  case "$1" in */) case "$2" in "$1"*) return 0 ;; esac ;; esac
+  case "$2" in */) case "$1" in "$2"*) return 0 ;; esac ;; esac
+  return 1
+}
+
+# As reservas abertas de TODAS as raias, uma linha por caminho: "<issue>\t<marca>\t<caminho>".
+# Uma reserva sem caminho nenhum sai com o caminho vazio — ela existe, e "não li a lista" não
+# pode virar "a lista não pede nada".
+reservas_abertas() {
+  local linhas n t b titulo corpo m caminhos
+  linhas="$(gh api "repos/$repo/issues?state=open&per_page=100" \
+    --jq '.[] | select(.pull_request | not) | select(.title | startswith("Robô: trabalho —")) | "\(.number)\t\(.title | @base64)\t\((.body // "") | @base64)"')" \
+    || parou "gh api das reservas falhou" 7
+  while IFS=$'\t' read -r n t b; do
+    [ -n "$n" ] || continue
+    titulo="$(printf '%s' "$t" | base64 -d)"; corpo="$(printf '%s' "$b" | base64 -d)"
+    m="$(printf '%s' "$titulo" | grep -oE '\[(raia [123]|integrador)\]$' || true)"
+    [ -n "$m" ] || m='[sem raia]'
+    caminhos="$(printf '%s\n' "$corpo" | tr -d '\r' | awk '/^## /{dentro=($0 ~ /^## Arquivos/); next} dentro && /^- `[^`]+`/ { sub(/^- `/, ""); sub(/`.*$/, ""); print }')"
+    if [ -z "$caminhos" ]; then printf '%s\t%s\t\n' "$n" "$m"
+    else printf '%s\n' "$caminhos" | while IFS= read -r c; do printf '%s\t%s\t%s\n' "$n" "$m" "$c"; done
+    fi
+  done <<< "$linhas"
+}
 
 # 0 = espelho existe, 2 = não existe (normal no 1º uso), qualquer outro = erro de rede/proxy.
 # Erro NUNCA vira "sem foto": a 1ª versão lia fetch falho como "sem espelho", e o turno seguinte
@@ -171,8 +265,59 @@ case "$modo" in
   lista)
     refs="$(gh api "repos/rodrigovaroto-wq/Oria-Digital/git/matching-refs/heads/claude/robo-" --jq '.[].ref')" \
       || parou "gh api da lista de branches falhou" 7
-    printf '%s\n' "$refs" | sed 's#^refs/heads/##' | grep -E '^claude/robo-[0-9]{4}-[0-9]{2}-[0-9]{2}$' || true
+    printf '%s\n' "$refs" | sed 's#^refs/heads/##' | grep -E "$branch_re" || true
     echo "LISTA-OK"
+    ;;
+  fora)
+    # O que a branch mudou contra a main (merge-base: o que veio da main num merge não conta) e o
+    # que está na árvore, comparado com a união das reservas ABERTAS desta raia.
+    git rev-parse -q --verify origin/main >/dev/null || parou "sem origin/main: rode git fetch -q origin main" 7
+    mudados="$( { git -c core.quotePath=false diff --name-only origin/main...HEAD \
+                && git -c core.quotePath=false diff --name-only HEAD \
+                && git -c core.quotePath=false ls-files --others --exclude-standard; } )" \
+      || parou "git diff da branch falhou" 7
+    todas="$(reservas_abertas)" || exit 7
+    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "" { print $3 }')"
+    fora=0
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      compartilhado "$f" && continue
+      [ "$f" = "$quadro" ] && continue
+      # A "Fila do dono" mora só no quadro da raia 1, e as raias 2 e 3 escrevem nela.
+      [ "$f" = .claude/robo/QUADRO.md ] && continue
+      coberto=n
+      while IFS= read -r r; do
+        [ -n "$r" ] && sobrepoe "$f" "$r" && { coberto=s; break; }
+      done <<< "$minhas"
+      [ "$coberto" = s ] || { echo "FORA $f"; fora=$((fora + 1)); }
+    done < <(printf '%s\n' "$mudados" | sort -u)
+    echo "FORA-OK $fora"
+    ;;
+  colisao)
+    n="${3:?informe o número da issue de reserva}"
+    todas="$(reservas_abertas)" || exit 7
+    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v n="$n" '$1 == n')"
+    [ -n "$minhas" ] || parou "a reserva #$n não está entre as issues abertas \"Robô: trabalho —\"" 7
+    [ "$(printf '%s\n' "$minhas" | cut -f2 | sort -u)" = "$marca" ] \
+      || parou "a reserva #$n não é de $marca" 2
+    # Desempate determinístico: a reserva MAIS ANTIGA (número menor) fica; a mais nova se libera.
+    # Reserva da mesma raia não colide: a raia trabalha um item de cada vez, na mesma branch.
+    # Reserva sem lista de arquivos colide com tudo — não há como provar que é disjunta.
+    colide=" "
+    while IFS=$'\t' read -r on om oc; do
+      [ -n "$on" ] || continue
+      [ "$on" -lt "$n" ] && [ "$om" != "$marca" ] || continue
+      while IFS=$'\t' read -r _ _ mc; do
+        if [ -z "$oc" ] || [ -z "$mc" ]; then
+          echo "COLIDE #$on $om — uma das duas reservas não tem lista de arquivos"; colide="$colide$on "; continue
+        fi
+        compartilhado "$oc" && continue
+        compartilhado "$mc" && continue
+        sobrepoe "$mc" "$oc" && { echo "COLIDE #$on $om — $mc × $oc"; colide="$colide$on "; }
+      done <<< "$minhas"
+    done <<< "$todas"
+    # O placar conta RESERVAS que colidem, não pares de caminho.
+    echo "COLISAO-OK $(printf '%s\n' $colide | sort -u | grep -c . || true)"
     ;;
   *)
     parou "modo desconhecido: $modo" 2

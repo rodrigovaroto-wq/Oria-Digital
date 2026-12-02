@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# Teste do checkpoint do robô num remoto bare LOCAL — não toca o GitHub. O `gh` é um dublê que lê
+# as branches do remoto bare e as issues de um JSON escrito aqui.
+#
+#   bash .claude/robo/testar-checkpoint.sh                    testa .claude/robo/checkpoint.sh
+#   bash .claude/robo/testar-checkpoint.sh <outro-script.sh>  testa outra versão (a de antes, p. ex.)
+#
+# Três seções, contadas à parte, porque cada uma prova uma coisa diferente:
+#   raia1    os cenários da ficha `robo-em-turnos`, com os nomes de hoje. A versão de antes das raias
+#            (git show 8621097:.claude/robo/checkpoint.sh) passa nesta seção inteira: é a prova de
+#            que "/turno A" e "/turno B" sem raia se comportam como antes.
+#   raias    duas raias ao mesmo tempo. A versão de antes TEM de reprovar aqui (regra 2: o
+#            invariante foi medido não-vazio).
+#   reservas os modos `fora` e `colisao`, que não existiam antes.
+# Saída: uma linha por assert reprovado e o placar por seção; exit 1 se algum reprovou.
+set -u
+script="$(cd "$(dirname "${1:-$0}")" && pwd)/$(basename "${1:-checkpoint.sh}")"
+[ -f "$script" ] || { echo "não achei $script"; exit 2; }
+base="$(mktemp -d)"
+trap 'rm -rf "$base"' EXIT
+export GIT_AUTHOR_NAME=teste GIT_AUTHOR_EMAIL=teste@local GIT_COMMITTER_NAME=teste GIT_COMMITTER_EMAIL=teste@local
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+# --- o dublê do gh --------------------------------------------------------------------------
+mkdir -p "$base/bin"
+cat > "$base/bin/gh" <<'DUBLE'
+#!/usr/bin/env bash
+[ "${GH_FALHA:-0}" = 1 ] && { echo "gh: HTTP 502" >&2; exit 1; }
+url="$2"; filtro="$4"
+case "$url" in
+  *matching-refs*) git ls-remote "$REMOTO" 'refs/heads/claude/robo-*' | awk '{printf "%s{\"ref\":\"%s\"}", (NR>1?",":"["), $2} END{if(NR==0)printf "["; print "]"}' | jq -r "$filtro" ;;
+  *issues*) jq -r "$filtro" < "$GH_ISSUES" ;;
+  *) echo "dublê: url inesperada $url" >&2; exit 1 ;;
+esac
+DUBLE
+chmod +x "$base/bin/gh"
+export PATH="$base/bin:$PATH"
+
+declare -A ok=() ruim=()
+secao=raia1
+confere() { # confere "<descrição>" <comando de teste...>
+  local d="$1"; shift
+  if "$@"; then ok[$secao]=$(( ${ok[$secao]:-0} + 1 ))
+  else ruim[$secao]=$(( ${ruim[$secao]:-0} + 1 )); echo "  REPROVOU [$secao] $d"; fi
+}
+tem() { printf '%s' "$1" | grep -qF -- "$2"; }
+assunto() { git --git-dir="$REMOTO" log -1 --format=%s "refs/heads/$1" 2>/dev/null; }
+existe_remoto() { git --git-dir="$REMOTO" rev-parse -q --verify "refs/heads/$1" >/dev/null; }
+cp_() { bash "$script" "$@" 2>&1; }
+
+novo_remoto() { # um remoto bare com a main e um clone de trabalho em $base/<nome>
+  rm -rf "$base/remoto.git" "$base"/c*
+  export REMOTO="$base/remoto.git"
+  git init -q --bare "$REMOTO"
+  git clone -q "$REMOTO" "$base/c0" 2>/dev/null
+  (cd "$base/c0" && git switch -q -c main && echo base > a.txt && mkdir -p .claude/robo/raias/2 \
+    && echo q > .claude/robo/QUADRO.md && echo q2 > .claude/robo/raias/2/QUADRO.md && echo e > ESTADO.md \
+    && git add -A && git commit -qm base && git push -q origin main)
+}
+clone() { # clone <nome> <branch>: clone novo, na branch (criada da main se não existe no remoto)
+  git clone -q "$REMOTO" "$base/$1" 2>/dev/null
+  (cd "$base/$1" && if existe_remoto "$2"; then git switch -q -c "$2" "origin/$2"; else git switch -q -c "$2" origin/main; fi)
+}
+
+R1=claude/robo-2026-12-02
+R2=claude/robo-2-2026-12-02
+
+# === raia1: os cenários da ficha, nomes de hoje =====================================================
+secao=raia1
+novo_remoto
+clone c1 "$R1"; cd "$base/c1"
+s="$(cp_ - batimento)"; confere "batimento sem espelho diz 'nenhum'" tem "$s" "BATIMENTO nenhum"
+git push -q -u origin HEAD 2>/dev/null
+echo fatia > a.txt; echo novo > b.txt; git add b.txt
+idx_antes="$(git diff --cached --name-only)"
+s="$(cp_ "$R1" uma)"; confere "uma imprime 'foto <sha>'" tem "$s" "foto "
+confere "foto vai para claude/robo-salvo" existe_remoto claude/robo-salvo
+confere "assunto da foto diz a branch" tem "$(assunto claude/robo-salvo)" "de $R1"
+confere "pai da foto é o HEAD" test "$(git --git-dir="$REMOTO" rev-parse claude/robo-salvo^)" = "$(git rev-parse HEAD)"
+confere "a foto não mexe no índice do turno" test "$(git diff --cached --name-only)" = "$idx_antes"
+confere "a foto não mexe na branch de trabalho no remoto" test "$(git --git-dir="$REMOTO" rev-parse "$R1")" = "$(git rev-parse HEAD)"
+s="$(cp_ - batimento)"; confere "batimento 0 min da raia 1" tem "$s" "BATIMENTO 0 min — foto"
+confere "batimento diz de qual branch" tem "$s" "de $R1"
+clone c2 "$R1"; cd "$base/c2"
+s="$(cp_ "$R1" restaurar)"; confere "restaurar traz a fatia cortada (RESTAURADO)" tem "$s" "RESTAURADO"
+confere "o arquivo restaurado tem o conteúdo da foto" test "$(cat a.txt)" = fatia
+git reset -q --hard HEAD; git clean -fdq
+cd "$base/c1"; git stash -q -u; cp_ "$R1" uma >/dev/null
+cd "$base/c2"; s="$(cp_ "$R1" restaurar)"; confere "foto igual à ponta → NADA-A-RESTAURAR" tem "$s" "NADA-A-RESTAURAR"
+cd "$base/c1"; git stash pop -q; git add -A; git commit -qm "fatia 1"; cp_ "$R1" uma >/dev/null
+cd "$base/c2"; s="$(cp_ "$R1" restaurar)"; confere "commit que não subiu → AVANCEI" tem "$s" "AVANCEI: 1 commit"
+cd "$base/c1"; git push -q 2>/dev/null; echo outra > c.txt; cp_ "$R1" uma >/dev/null; rm c.txt
+echo q2 > .claude/robo/QUADRO.md; git commit -qm quadro -- .claude/robo/QUADRO.md; git push -q 2>/dev/null
+clone c3 "$R1"; cd "$base/c3"
+s="$(cp_ "$R1" restaurar)"; rc=$?
+confere "foto com fatia que não está na ponta → PAROU 11 (não descarta)" test "$rc" = 11
+cd "$base/c1"; cp_ "$R1" uma >/dev/null
+cd "$base/c3"; git fetch -q; git merge -q --ff-only "origin/$R1"; echo d > d.txt; git add d.txt; git commit -qm "fatia 2"; git push -q 2>/dev/null
+s="$(cp_ "$R1" restaurar)"; confere "foto velha já coberta → IGNORADA" tem "$s" "IGNORADA: foto velha"
+cd "$base/c1"; git commit -qm div --allow-empty; cp_ "$R1" uma >/dev/null
+cd "$base/c3"; s="$(cp_ "$R1" restaurar)"; rc=$?; confere "foto divergente → PAROU 10" test "$rc" = 10
+clone c4 claude/robo-2026-12-01; cd "$base/c4"; git push -q -u origin HEAD 2>/dev/null
+s="$(cp_ claude/robo-2026-12-01 restaurar)"; confere "foto de outra branch da raia → IGNORADA" tem "$s" "IGNORADA: a foto é de outra branch"
+git switch -q -c qualquer
+s="$(cp_ claude/robo-2026-12-01 uma)"; rc=$?; confere "HEAD em outra branch → PAROU 4" test "$rc" = 4
+git switch -q claude/robo-2026-12-01
+git remote set-url origin "$base/nao-existe.git"
+s="$(cp_ - batimento)"; rc=$?; confere "erro de rede no batimento → PAROU 7, nunca 'nenhum'" test "$rc" = 7
+s="$(cp_ claude/robo-2026-12-01 restaurar)"; rc=$?; confere "erro de rede no restaurar → PAROU 7, nunca SEM-FOTO" test "$rc" = 7
+git remote set-url origin "$REMOTO"
+s="$(cp_ claude/robo-2026-12-01 laco 00:00)"; confere "laço depois da hora-limite → FIM" tem "$s" "CHECKPOINT FIM"
+if [ "$(date -d '3 hours ago' +%H%M)" -lt 2358 ]; then
+  s="$(ROBO_CHECKPOINT_SEG=1 ROBO_DURACAO_SEG=2 bash "$script" claude/robo-2026-12-01 laco 23:59 2>&1)"; rc=$?
+  confere "laço sai antes da duração pedindo RELIGAR (exit 6)" test "$rc" = 6
+fi
+s="$(cp_ - hora 00:00)"; confere "hora diz PASSOU para 00:00" tem "$s" "00:00: PASSOU"
+for b in claude/robo-2026-11-30 "$R2" claude/robo-3-2026-12-02 claude/robo-integrador-2026-12-02 claude/robo-salvo-2 claude/robo-teste-proxy; do
+  git push -q origin "HEAD:refs/heads/$b" 2>/dev/null
+done
+s="$(cp_ - lista)"
+confere "lista da raia 1 tem as branches com data" tem "$s" "claude/robo-2026-11-30"
+confere "lista da raia 1 termina em LISTA-OK" tem "$s" "LISTA-OK"
+confere "lista da raia 1 não traz espelho nem branch de teste" bash -c '! printf "%s" "$1" | grep -qE "salvo|teste-proxy"' _ "$s"
+s="$(GH_FALHA=1 bash "$script" - lista 2>&1)"; rc=$?
+confere "gh falho → sem LISTA-OK" bash -c '! printf "%s" "$1" | grep -q LISTA-OK' _ "$s"
+confere "gh falho → exit 7" test "$rc" = 7
+
+# === raias: duas raias ao mesmo tempo ==============================================================
+secao=raias
+novo_remoto
+clone r1 "$R1"; clone r2 "$R2"
+cd "$base/r1"; git push -q -u origin HEAD 2>/dev/null; echo "da raia 1" > a.txt; cp_ "$R1" uma >/dev/null
+cd "$base/r2"; git push -q -u origin HEAD 2>/dev/null; echo "da raia 2" > a.txt; cp_ "$R2" uma >/dev/null
+confere "foto da raia 2 não sobrescreve o espelho da raia 1" tem "$(assunto claude/robo-salvo)" "de $R1"
+confere "foto da raia 2 vai para claude/robo-salvo-2" tem "$(assunto claude/robo-salvo-2)" "de $R2"
+s="$(cp_ - batimento)"; confere "batimento da raia 1 lê só o espelho da raia 1" tem "$s" "de $R1"
+s="$(cp_ raia2 batimento)"; confere "batimento da raia 2 lê o espelho da raia 2" tem "$s" "de $R2"
+s="$(cp_ raia3 batimento)"; confere "raia 3 sem foto → BATIMENTO nenhum (as outras vivas não contam)" tem "$s" "BATIMENTO nenhum"
+clone r1b "$R1"; cd "$base/r1b"; s="$(cp_ "$R1" restaurar)"
+confere "raia 1 restaura a própria fatia com a raia 2 viva" tem "$s" "RESTAURADO"
+confere "e o conteúdo é o da raia 1" test "$(cat a.txt)" = "da raia 1"
+clone r2b "$R2"; cd "$base/r2b"; s="$(cp_ "$R2" restaurar)"
+confere "raia 2 restaura a própria fatia" tem "$s" "RESTAURADO"
+confere "e o conteúdo é o da raia 2" test "$(cat a.txt 2>/dev/null)" = "da raia 2"
+cd "$base/r1"; git push -q origin "HEAD:refs/heads/claude/robo-3-2026-12-01" 2>/dev/null
+s1="$(cp_ - lista)"; s2="$(cp_ raia2 lista)"; s3="$(cp_ raia3 lista)"
+confere "lista da raia 1 não traz a branch da raia 2" bash -c '! printf "%s" "$1" | grep -q "robo-2-"' _ "$s1"
+confere "lista da raia 2 traz a própria branch" tem "$s2" "$R2"
+confere "lista da raia 2 não traz a da raia 1 nem a da 3" bash -c '! printf "%s" "$1" | grep -qE "^claude/robo-(2026|3-)"' _ "$s2"
+confere "lista da raia 3 traz só a própria" test "$(printf '%s\n' "$s3" | grep -c '^claude/')" = 1
+s="$(cp_ claude/robo-qualquer batimento)"; rc=$?
+confere "seletor que não é raia → PAROU 2, não 'raia 1'" test "$rc" = 2
+
+# === reservas: fora e colisao ======================================================================
+secao=reservas
+export GH_ISSUES="$base/issues.json"
+corpo() { printf '## Item\n%s\n\n## Fatias\n1. uma\n\n## Arquivos\n%s\n\n## Raia\nx\n' "$1" "$2"; }
+jq -n \
+  --arg b10 "$(corpo X '- `portal/src/`
+- `Business Plan/x y.md`')" \
+  --arg b11 "$(corpo Y '- `N8N/lib/a.mjs`
+- `ESTADO.md`')" \
+  --arg b12 "$(corpo Z '- `portal/src/app/page.tsx`')" \
+  --arg b15 "Sem a seção de arquivos." \
+  '[{number:10,title:"Robô: trabalho — X [raia 1]",body:$b10},
+    {number:11,title:"Robô: trabalho — Y [raia 2]",body:$b11},
+    {number:12,title:"Robô: trabalho — Z [raia 2]",body:$b12},
+    {number:13,title:"Robô: bloqueio — algo [raia 1]",body:"- `N8N/lib/a.mjs`"},
+    {number:14,title:"Robô: trabalho — PR [raia 3]",body:$b12,pull_request:{}},
+    {number:15,title:"Robô: trabalho — W [raia 3]",body:$b15}]' > "$GH_ISSUES"
+novo_remoto
+clone f2 "$R2"; cd "$base/f2"
+s="$(cp_ raia2 colisao 11)"; confere "reserva disjunta → COLISAO-OK 0" tem "$s" "COLISAO-OK 0"
+s="$(cp_ raia2 colisao 12)"; confere "pasta reservada antes pela raia 1 → COLIDE #10" tem "$s" "COLIDE #10"
+confere "e só ela (a #11 é da mesma raia)" tem "$s" "COLISAO-OK 1"
+s="$(cp_ raia3 colisao 15)"; confere "reserva sem lista colide com todas as mais antigas" tem "$s" "COLISAO-OK 3"
+s="$(cp_ raia2 colisao 15)"; rc=$?; confere "reserva de outra raia → PAROU 2" test "$rc" = 2
+s="$(cp_ raia2 colisao 14)"; rc=$?; confere "PR com título de reserva não é reserva → PAROU 7" test "$rc" = 7
+mkdir -p N8N/lib portal/src "Business Plan"
+echo x > N8N/lib/a.mjs; echo x > ESTADO.md; echo x > .claude/robo/raias/2/QUADRO.md; echo x > .claude/robo/QUADRO.md
+echo x > portal/src/x.ts; echo x > "Business Plan/novo arquivo.md"
+git add N8N ESTADO.md .claude; git commit -qm fatia
+git fetch -q origin main
+s="$(cp_ "$R2" fora)"
+confere "fora acusa o arquivo de outra reserva" tem "$s" "FORA portal/src/x.ts"
+confere "fora acusa caminho com espaço, não rastreado" tem "$s" "FORA Business Plan/novo arquivo.md"
+confere "compartilhados e quadros não contam" tem "$s" "FORA-OK 2"
+clone f1 "$R1"; cd "$base/f1"; mkdir -p portal/src/a "Business Plan"
+echo x > portal/src/a/b.ts; echo x > "Business Plan/x y.md"; git fetch -q origin main
+s="$(cp_ "$R1" fora)"; confere "dentro das pastas e arquivos reservados → FORA-OK 0" tem "$s" "FORA-OK 0"
+s="$(GH_FALHA=1 bash "$script" "$R1" fora 2>&1)"; rc=$?
+confere "gh falho no fora → exit 7, sem FORA-OK" test "$rc" = 7
+
+# === placar ========================================================================================
+falhou=0
+for x in raia1 raias reservas; do
+  echo "$x: ${ok[$x]:-0} passaram, ${ruim[$x]:-0} reprovaram"
+  [ "${ruim[$x]:-0}" -eq 0 ] || falhou=1
+done
+exit "$falhou"

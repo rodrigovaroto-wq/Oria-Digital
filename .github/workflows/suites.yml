@@ -213,6 +213,12 @@ jobs:
         # descobre a próxima renomeação.
         run: node --test '.claude/hooks/test/*.test.mjs'
 
+      # O checkpoint do robô (foto, batimento, restauração, reserva) roda sozinho, sem ninguém
+      # olhando. O teste usa um remoto bare local e um dublê do gh — não toca o GitHub. Medido em
+      # 02/12/2026: a versão de uma raia só reprova 9 dos 14 asserts da seção "raias".
+      - name: Checkpoint do robô — raias, num remoto bare local
+        run: bash .claude/robo/testar-checkpoint.sh
+
       - name: Geradores de workflow — e o gerado tem de ser igual ao commitado
         run: |
           node N8N/build-workflow.mjs
