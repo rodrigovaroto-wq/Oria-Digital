@@ -35,8 +35,9 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 
   A raia 1 mantém os nomes de antes porque os prompts da conta pessoal chamam `/turno A` e
   `/turno B` sem raia, e ninguém vai editá-los. Medido: a seção `raia1` de
-  `.claude/robo/testar-checkpoint.sh` passa 28/28 tanto na versão de uma raia (8621097) quanto
-  na de três.
+  `.claude/robo/testar-checkpoint.sh` tem 32 asserts; a versão de uma raia (8621097) passa 28,
+  e os 4 que ela reprova são correções desta montagem (fatia aberta em caminho com espaço no
+  `restaurar`, hora-limite depois da meia-noite), não regressão.
 - **Todos os dias, inclusive fim de semana (São Paulo):**
 
   | Raia | Turno A | Turno B (+ fechamento) | Rede |
@@ -211,6 +212,16 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **O fechamento não funde se a main andou** desde a revisão (`/tmp/robo-main-revisada` contra
   `ls-remote main`). As janelas se sobrepõem (a rede da raia 3 cobre o B da raia 1), e o `sha=`
   só protege o head do PR, não a main com que ele se junta.
+- **O que a reserva aceita** (ciclo 2 de revisão): `[` não é glob (rotas `[id]` do Next, 56 dos
+  206 arquivos de `portal/src`); `*` e `?` são, e viram "sem lista". Pasta nova sem `/` cujo
+  último nome não tem ponto é pasta. A raia pode trocar a linha "Migration mais nova" do
+  `ESTADO.md` e nada mais nele: o `Supabase/test/run.sh` do CI reprova PR com migration nova sem
+  ela. `.claude/memory/MEMORY.md` e `Business Plan/07_decisoes/README.md` são de acréscimo: não
+  se reservam e, num conflito, ficam as duas entradas. Perguntas e bloqueios se leem paginados
+  (`checkpoint.sh perguntas`), como as reservas.
+- **A reserva só fecha quando a consolidação dela está na main.** Fechada no merge do PR da
+  raia, com o PR do integrador ainda esperando o dono, o Plan das outras raias via o item
+  pendente no plano da main e sem reserva, e o refazia.
 - **Clone raso.** O container clona raso; o `/turno` e o integrador fazem `--unshallow` no
   passo 0, e o `fora` também, senão uma branch que atravessa dias não tem merge-base com a main.
 - **Quadro compartilhado.** A linha `Merge automático` e a "Fila do dono" moram só no quadro da

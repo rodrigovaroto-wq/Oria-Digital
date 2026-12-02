@@ -72,7 +72,7 @@ cria branch quando não há nenhuma.
 3. O dia já fechou sem merge? Então encerre sem notificar:
 
    ```bash
-   grep -F "dia sem merge $(date -d "@$(( $(cat /tmp/robo-inicio) - 10800 ))" -u +%F)" <quadro>
+   grep -F "dia sem merge $(date -d '3 hours ago' +%F)" <quadro>
    ```
 
 4. Restaure (`/turno` passo 0.4) e ligue o checkpoint (`/turno` passo 0.5).
@@ -111,9 +111,11 @@ git fetch -q origin main && git merge --no-edit origin/main
     `.claude/COMANDOS-CANONICOS.md` (o bloco "geradores", e `node .claude/conhecimento/indexar.mjs`
     por último). Eles reescrevem o arquivo inteiro, marcas de conflito inclusive. Depois,
     `git add` do regerado.
-  - **`ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md` ou a "Fila do dono" de
-    `.claude/robo/QUADRO.md`**: mantenha as duas entradas, a da main e a da branch, sem apagar
-    linha de nenhuma.
+  - **`ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`, a "Fila do dono" de
+    `.claude/robo/QUADRO.md`, `.claude/memory/MEMORY.md` ou `Business Plan/07_decisoes/README.md`**:
+    mantenha as duas entradas, a da main e a da branch, sem apagar linha de nenhuma. A exceção é
+    a linha "Migration mais nova" do `ESTADO.md`: fica uma só, a que cita a migration de número
+    maior (o `Supabase/test/run.sh` reprova duas declarações diferentes).
   - **Qualquer outro arquivo** → `git merge --abort` e caminho "sem merge", com o motivo
     "conflito com a main em <arquivo>".
 
@@ -164,7 +166,9 @@ git fetch -q origin main && git merge --no-edit origin/main
    - No máximo 3 ciclos. Terceiro ciclo com achado → caminho "sem merge", com os achados no
      `<quadro>`.
 6. Guarde a saída literal dos revisores do ciclo que deu zero. Ela vai no PR.
-7. **Bloqueio aberto pelo turno.** Se existir issue aberta com título começando por
+7. **Bloqueio aberto pelo turno.** Liste com `bash .claude/robo/checkpoint.sh <sel> perguntas`
+   (paginado; sem `PERGUNTAS-OK` → caminho "sem merge": erro não é "nenhum bloqueio"). Se existir
+   issue aberta com título começando por
    `Robô: bloqueio —` e terminando com a `<marca>` da sua raia (ou sem marca nenhuma: as de
    antes das raias valem para todas), siga o caminho "sem merge". Essas issues vêm do "pare e
    relate" do `/turno`, e a decisão nelas é do dono: o fechamento não corrige por cima dele. O
@@ -238,8 +242,10 @@ está no HEAD.
    - Sem `ligado` → não faça o merge.
      1. Escreva no `<quadro>` a linha `Aguardando aprovação do dono: PR #N`.
      2. Faça o "Salvar e sair".
-     3. `PushNotification`: "Oria: PR #N verde e revisado (ACHADOS: 0). Faça o merge pelo
-        app do GitHub."
+     3. `PushNotification`: "Oria raia <N>: PR #N revisado (ACHADOS: 0) e com CI verde no SHA
+        <7 primeiros de /tmp/robo-revisado>. Depois dele só o commit do quadro. Faça o merge
+        pelo app do GitHub." O "Salvar e sair" muda o head (o quadro); o aviso diz isso em vez
+        de chamar de "verde e revisado" um head que o CI ainda não viu.
      4. Encerre.
 
      O PR fica aberto. O turno seguinte não o fecha e não trabalha até o dono fazer o merge
@@ -272,7 +278,9 @@ rede ou ciclo 3 com achados:
    ```
 
 2. Escreva no `<quadro>` `dia sem merge AAAA-MM-DD — <motivo>`, com a data de São Paulo **do
-   início da sessão**, `date -d "@$(( $(cat /tmp/robo-inicio) - 10800 ))" -u +%F`. A rede da
+   início da sessão**: `test -s /tmp/robo-inicio && date -d "@$(( $(cat /tmp/robo-inicio) - 10800 ))" -u +%F`.
+   Sem saída (container trocado, `/tmp` vazio) → use `date -d '3 hours ago' +%F`; sem a
+   conferência, o arquivo vazio dava `1969-12-31` (medido). A rede da
    raia 2 para às 23:30; um atraso depois da meia-noite gravaria a data de amanhã, e a rede de
    amanhã encerraria calada achando o dia já fechado. O
    registro faz a rede da raia não repetir o dia. As reservas seguem abertas: a branch continua.

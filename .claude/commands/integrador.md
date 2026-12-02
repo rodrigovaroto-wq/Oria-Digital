@@ -101,8 +101,14 @@ Sem `RESERVAS-OK`, ou erro do `gh` → pare e notifique. Os 100 PRs fechados mai
 folgado um dia de três raias; uma reserva cujo PR saiu dessa janela fica aberta, nunca fechada
 por engano. Para cada reserva `#R` de raia não viva: algum PR
 fundido tem `#R` no título, como palavra inteira (`#R` seguido de espaço ou fim, nunca `#R0`)?
-- Sim → comente `[robô] integrada no PR #<N>` e feche a issue
-  (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<R> -f state=closed`).
+- Sim, **e a consolidação desse PR já está na main** (`git grep -qF "#<N>" origin/main --
+  ESTADO.md`) → comente `[robô] integrada no PR #<N>` e feche a issue
+  (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<R> -f state=closed --jq .state`
+  tem de imprimir `closed`).
+- Sim, mas a consolidação ainda não está na main (o PR do integrador espera o dono) → deixe
+  aberta. Fechada antes, o Plan das outras raias leria na main o item ainda pendente e sem
+  reserva, e o refaria (revisor, ciclo 2 das raias). Ela segura os arquivos um dia a mais; é o
+  preço de não duplicar trabalho.
 - Não → deixe aberta. Quem libera reserva de item descartado é a raia dona dela.
 
 ## 3. Consolidar no `ESTADO.md` e no plano
@@ -167,7 +173,9 @@ git fetch -q origin main && git grep -q '^Merge automático: LIGADO$' origin/mai
 1. O PR cumpre, **no SHA atual do head**, as caixas do `/fechamento-do-dia` passo 5.2: CI verde
    pelo nome de cada job, Sonar e status combinado; dois revisores Opus com `ACHADOS: 0` **sobre
    esse SHA**, despachados por você agora se a última revisão foi de outro SHA (o texto do PR
-   não prova que a revisão rodou); nenhuma issue `Robô: bloqueio —` aberta da raia do PR;
+   não prova que a revisão rodou); nenhuma issue `Robô: bloqueio —` aberta da raia do PR
+   (`bash .claude/robo/checkpoint.sh integrador perguntas`, paginado; sem `PERGUNTAS-OK` → nenhum
+   merge);
    `mergeable` diferente de `false`.
 2. Cumpre → o merge numa chamada só, com `sha=<head conferido>` (`/fechamento-do-dia` passo 5.4).
 3. Fundiu → atualize os PRs seguintes com a main (passo 1) antes de olhar o próximo. O SHA deles
@@ -179,8 +187,10 @@ revisou**: o "verde e revisado (ACHADOS: 0)" da raia era de outro SHA, e o merge
 trazido conflito resolvido por você. Se der tempo até 05:00, despache os dois revisores Opus
 (`/fechamento-do-dia` passo 2.2) sobre o head novo de cada um. Depois, **uma única**
 `PushNotification`, em duas listas:
-- **prontos**: CI verde no head atual, nenhuma issue de bloqueio da raia, e o head atual revisado
-  com `ACHADOS: 0` (pela raia, se você não o mudou; por você, se mudou);
+- **prontos**: CI verde no head atual, nenhuma issue de bloqueio da raia (modo `perguntas`), e o
+  head atual revisado com `ACHADOS: 0` — por você, se o mudou; pela raia, se não o mudou e o que
+  veio depois do SHA revisado é só o commit do quadro
+  (`git diff --name-only <revisado> <head>` só com `<quadro>`);
 - **atualizados e não revisados**: os que você mudou e não conseguiu revisar a tempo. Não são
   "prontos": o dono decide se espera o próximo fechamento da raia.
 

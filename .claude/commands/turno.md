@@ -206,8 +206,12 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    As reservas (`Robô: trabalho —`, passo 1.2) não são perguntas e ficam de fora:
 
    ```bash
-   gh api 'repos/rodrigovaroto-wq/Oria-Digital/issues?state=open&per_page=100' --jq '.[] | select(.pull_request | not) | select(.title | startswith("Robô:")) | select(.title | startswith("Robô: trabalho —") | not) | "\(.number) \(.title)"'
+   bash .claude/robo/checkpoint.sh <sel> perguntas
    ```
+
+   Ele pagina a API e termina com `PERGUNTAS-OK <n>`. Sem essa linha → pare e notifique: uma
+   pergunta ou um bloqueio que some da lista vira "nenhum", e o merge passaria por cima de uma
+   decisão pendente do dono.
 
    **Todas** entram no passo 1, porque uma pergunta de outra raia também bloqueia o item dela.
    Mas **só as da sua raia** você lê e responde aqui: título terminado em `<marca>`. Título sem
@@ -266,8 +270,10 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    - a regra de `Arquitetura do Sistema/5 Prompts/03-onda-paralela.md` §1 e §2, colada.
 
    Peça:
-   - **reserva aberta da sua raia com item não terminado?** Continue nela: o mesmo item, as
-     fatias que faltam e a lista de arquivos dela;
+   - **reserva aberta da sua raia com item não terminado e SEM `Robô: bloqueio —` aberto da
+     sua raia sobre ele?** Continue nela: o mesmo item, as fatias que faltam e a lista de
+     arquivos dela. Item com bloqueio aberto está bloqueado como qualquer outro: a reserva
+     fica aberta (os arquivos seguem dele) e o Plan escolhe outro;
    - senão, o próximo item que cumpra **as três** condições:
      1. não bloqueado, nem por pergunta aberta nem pela fila do dono;
      2. não depende de nenhum item reservado e ainda não integrado à main;
@@ -325,8 +331,14 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
 
    - `COLISAO-OK 0` → siga para o passo 2.
    - `COLISAO-OK n` com n > 0 → a reserva mais antiga fica. Libere a sua: comente
-     `[robô] liberada — colidiu com #<a outra>` e feche a issue
-     (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -f state=closed`).
+     `[robô] liberada — colidiu com #<a outra>` e feche a issue, conferindo que fechou:
+
+     ```bash
+     gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -f state=closed --jq .state
+     ```
+
+     Tem de imprimir `closed`. Qualquer outra coisa → pare e notifique, sem trabalhar: a
+     reserva aberta faria o Plan "continuar nela", nos arquivos que colidiram.
      Volte ao passo 1.1 **uma vez**, com as reservas relidas. Segunda colisão →
      `NENHUM ITEM POSSÍVEL: colisão de reserva` (passo 1.2).
    - `CHECKPOINT PAROU` → regra 4.
@@ -350,11 +362,15 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
   - `FORA-OK 0` → commite.
   - `FORA-OK n` com n > 0 → a fatia tocou arquivo fora da lista reservada (as linhas `FORA`
     dizem quais). **Pare o item**, sem commitar a fatia:
-    1. Já existe `Robô: bloqueio —` aberta para este item e esta raia? Comente nela
+    1. Já existe `Robô: bloqueio —` aberta para este item e esta raia
+       (`bash .claude/robo/checkpoint.sh <sel> perguntas`)? Comente nela
        `[robô] tocou de novo: <linhas FORA>` em vez de abrir outra. Senão, abra a pergunta
        `Robô: bloqueio — <item> tocou arquivo fora da reserva <marca>` (passo 3), com as linhas
        `FORA` e as alternativas: ampliar a reserva (se o arquivo não estiver reservado por
-       outra raia), refazer a fatia sem ele, ou o dono decidir.
+       outra raia), refazer a fatia sem ele, ou o dono decidir. **Ampliar** = editar a seção
+       "Arquivos" do corpo da reserva e rodar `bash .claude/robo/checkpoint.sh <sel> colisao <n>
+       todas`: o caminho novo se compara também com as reservas mais novas. `COLISAO-OK 0` ou
+       nada feito.
     2. Guarde a fatia fora do espelho e tire-a da árvore. Sem isso, o próximo turno a
        restauraria e abriria o mesmo bloqueio todo dia:
 
@@ -372,8 +388,11 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
   do mesmo arquivo dariam conflito todo dia. Ao despachar `estado-e-handoff`, diga isso a ele e
   peça que grave o resumo da rodada (o que mudou, medido × suposto, o commit) na seção
   "Resumo desta branch" do `<quadro>`. Quem leva isso para o `ESTADO.md` e o plano é o
-  integrador. Ficha, memória e o grafo regerado seguem como sempre; ficha e memória precisam
-  estar na lista reservada.
+  integrador. **Única exceção:** item com migration nova troca a linha "Migration mais nova" do
+  topo do `ESTADO.md` (o `Supabase/test/run.sh` do CI reprova sem ela) e nada mais nele; o
+  `fora` aceita só essa linha. A ficha e o grafo regerado seguem como sempre; a ficha precisa
+  estar na lista reservada. `.claude/memory/MEMORY.md` e `Business Plan/07_decisoes/README.md`
+  são de acréscimo: toda raia acrescenta, sem reservar.
 - **"Pare e relate" da etapa 3 de lá** (3º ciclo de revisão ainda com CRÍTICO/ALTO) vira o
   seguinte:
   1. Abra uma pergunta ao dono (passo 3), com o título começando por `Robô: bloqueio —` e

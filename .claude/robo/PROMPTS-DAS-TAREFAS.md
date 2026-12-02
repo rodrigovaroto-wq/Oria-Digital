@@ -71,7 +71,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, raia 2, turno A, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-2); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-2); abrir, comentar e fechar as issues do robô em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -84,7 +84,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, raia 2, turno B, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-2); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-2); abrir, comentar e fechar as issues do robô em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -98,7 +98,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, raia 2, rede do fechamento, disparada por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-2); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-2); abrir, comentar e fechar as issues do robô em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/fechamento-do-dia.md da
@@ -126,7 +126,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, raia 3, turno A, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-3); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-3); abrir, comentar e fechar as issues do robô em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -139,7 +139,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, raia 3, turno B, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-3); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-3); abrir, comentar e fechar as issues do robô em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -153,7 +153,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, raia 3, rede do fechamento, disparada por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-3); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo-3); abrir, comentar e fechar as issues do robô em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/fechamento-do-dia.md da
