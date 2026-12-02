@@ -275,8 +275,10 @@ case "$modo" in
     # O que a branch mudou contra a main (merge-base: o que veio da main num merge não conta) e o
     # que está na árvore, comparado com a união das reservas ABERTAS desta raia.
     git rev-parse -q --verify origin/main >/dev/null || parou "sem origin/main: rode git fetch -q origin main" 7
-    mudados="$( { git -c core.quotePath=false diff --name-only origin/main...HEAD \
-                && git -c core.quotePath=false diff --name-only HEAD \
+    # --no-renames: com a detecção de renome (padrão do git), `git mv old/x new/x` mostrava só o
+    # destino, e apagar arquivo reservado por outra raia passava como FORA-OK 0 (revisor, ciclo 1).
+    mudados="$( { git -c core.quotePath=false diff --no-renames --name-only origin/main...HEAD \
+                && git -c core.quotePath=false diff --no-renames --name-only HEAD \
                 && git -c core.quotePath=false ls-files --others --exclude-standard; } )" \
       || parou "git diff da branch falhou" 7
     todas="$(reservas_abertas)" || exit 7

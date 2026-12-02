@@ -195,6 +195,12 @@ confere "compartilhados e quadros não contam" tem "$s" "FORA-OK 2"
 clone f1 "$R1"; cd "$base/f1"; mkdir -p portal/src/a "Business Plan"
 echo x > portal/src/a/b.ts; echo x > "Business Plan/x y.md"; git fetch -q origin main
 s="$(cp_ "$R1" fora)"; confere "dentro das pastas e arquivos reservados → FORA-OK 0" tem "$s" "FORA-OK 0"
+# Renome: tirar um arquivo da pasta reservada por outra raia também é tocar nele.
+cd "$base/f2"; mkdir -p portal/src; git reset -q --hard HEAD; git clean -fdq
+cd "$base/c0"; mkdir -p portal/src; echo y > portal/src/velho.ts; git add -A; git commit -qm velho; git push -q origin main 2>/dev/null
+cd "$base/f2"; git fetch -q origin main; git merge -q --no-edit origin/main; git mv portal/src/velho.ts N8N/lib/novo.mjs
+s="$(cp_ "$R2" fora)"; confere "renome tirando arquivo da reserva de outra raia → FORA da origem" tem "$s" "FORA portal/src/velho.ts"
+cd "$base/f1"
 s="$(GH_FALHA=1 bash "$script" "$R1" fora 2>&1)"; rc=$?
 confere "gh falho no fora → exit 7, sem FORA-OK" test "$rc" = 7
 
