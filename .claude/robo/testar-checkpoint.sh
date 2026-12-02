@@ -31,6 +31,8 @@ cat > "$base/bin/gh" <<'DUBLE'
 url="$2"; filtro="$4"
 case "$url" in
   *matching-refs*) git ls-remote "$REMOTO" 'refs/heads/claude/robo-*' | awk '{printf "%s{\"ref\":\"%s\"}", (NR>1?",":"["), $2} END{if(NR==0)printf "["; print "]"}' | jq -r "$filtro" ;;
+  */issues/[0-9]*)
+    num="${url##*/}"; jq ".[] | select(.number == $num)" < "$GH_ISSUES" | jq -r "${filtro:-.}" ;;
   *issues*)
     # Paginação de verdade: GH_POR_PAGINA itens por página (padrão 100), como o GitHub.
     pg="$(printf '%s' "$url" | grep -oE '[?&]page=[0-9]+' | grep -oE '[0-9]+$' || echo 1)"
@@ -194,6 +196,7 @@ jq -n \
   --arg b23 "$(corpo V '- `N8N/lib/c.mjs`')
 ## Concluída
 abc1234" \
+  --arg b25 "$(printf '## Item\nX\n\n## Fatias\n1. uma\n2. duas\n10. dez\n- nota solta\n\n## Arquivos\n- `a.txt`\n\n## Descartada\nmotivo\n')" \
   --arg b24 "$(corpo W '- `N8N/lib/d.mjs`')
 nota: ainda não é ## Concluída" \
   '[{number:10,title:"Robô: trabalho — X [raia 1]",body:$b10},
@@ -210,7 +213,8 @@ nota: ainda não é ## Concluída" \
     {number:21,title:"Robô: qual fonte? [raia 2]",body:"x"},
     {number:22,title:"Robô: trabalho — U [raia 2]",body:$b22},
     {number:23,title:"Robô: trabalho — V [raia 2]",body:$b23},
-    {number:24,title:"Robô: trabalho — W [raia 2]",body:$b24}]' > "$GH_ISSUES"
+    {number:24,title:"Robô: trabalho — W [raia 2]",body:$b24},
+    {number:25,title:"Robô: trabalho — X [raia 2]",body:$b25}]' > "$GH_ISSUES"
 novo_remoto
 (cd "$base/c0" && mkdir -p N8N/lib && echo z > N8N/lib/z.mjs && git add -A && git commit -qm lib && git push -q origin main 2>/dev/null)
 clone f2 "$R2"; cd "$base/f2"
@@ -221,7 +225,8 @@ confere "e só ela (a #11 é da mesma raia)" tem "$s" "COLISAO-OK 1"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 colisao 12 2>&1)"
 confere "reserva mais antiga na 2ª página da API ainda colide" tem "$s" "COLIDE #10"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 reservas 2>&1)"
-confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 12"
+confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 13"
+confere "reserva com '## Descartada' sai como DESCARTADA" tem "$s" "#25 Robô: trabalho — X [raia 2] [DESCARTADA]"
 confere "reserva com '## Concluída' no corpo sai como CONCLUÍDA" tem "$s" "#23 Robô: trabalho — V [raia 2] [CONCLUÍDA]"
 confere "e a sem ela, como EM CURSO" tem "$s" "#22 Robô: trabalho — U [raia 2] [EM CURSO]"
 confere "'## Concluída' no meio de uma linha não marca (só a linha inteira)" tem "$s" "#24 Robô: trabalho — W [raia 2] [EM CURSO]"
@@ -286,6 +291,24 @@ s="$(GH_POR_PAGINA=2 bash "$script" raia2 perguntas 2>&1)"
 confere "perguntas pagina e não mistura reservas" tem "$s" "PERGUNTAS-OK 2"
 confere "perguntas traz a de outra página" tem "$s" "#21 Robô: qual fonte? [raia 2]"
 s="$(GH_FALHA=1 bash "$script" raia2 perguntas 2>&1)"; rc=$?; confere "gh falho nas perguntas → exit 7" test "$rc" = 7
+
+# --- fatias: "feita" = commit vivo com a linha exata "Reserva: #N fatia K"
+cd "$base/f3"; git reset -q --hard HEAD; git clean -fdq
+s="$(cp_ raia2 fatias 25)"; confere "sem commit nenhum, as 3 fatias faltam" tem "$s" "FATIAS-OK 0/3"
+echo 1 > c.txt; git add c.txt; git commit -qm "fatia um
+
+Reserva: #25 fatia 1"; um=$(git rev-parse HEAD)
+echo 10 > a.txt; git commit -qam "fatia dez, cita fatia 1 no texto: Reserva: #25 fatia 1 de novo
+
+Reserva: #25 fatia 10"
+s="$(cp_ raia2 fatias 25)"
+confere "fatia 1 e 10 feitas, 2 falta" tem "$s" "FATIAS-OK 2/3"
+confere "a fatia 2 aparece como FALTA" tem "$s" "FATIA 2 FALTA"
+git revert --no-edit "$um" >/dev/null
+s="$(cp_ raia2 fatias 25)"; confere "fatia revertida volta a FALTA" tem "$s" "FATIA 1 FALTA"
+echo x > b.txt; git add b.txt; git commit -qm "regerar o grafo — Reserva: #25 fatia 2 citada no meio da linha"
+s="$(cp_ raia2 fatias 25)"; confere "menção no meio da linha não conta como fatia feita" tem "$s" "FATIA 2 FALTA"
+s="$(cp_ raia2 fatias 13)"; rc=$?; confere "reserva sem fatias numeradas → PAROU 7, não '0/0 feitas'" test "$rc" = 7
 
 # === placar ========================================================================================
 falhou=0

@@ -14,6 +14,7 @@
 #   bash .claude/robo/checkpoint.sh <raia>   colisao N [todas]  a reserva #N bate em reserva mais antiga (ou em qualquer outra)?
 #   bash .claude/robo/checkpoint.sh <raia>   perguntas   perguntas e bloqueios abertos do robô (paginados)
 #   bash .claude/robo/checkpoint.sh <raia>   reservas    as reservas abertas de todas as raias (paginadas)
+#   bash .claude/robo/checkpoint.sh <raia>   fatias N    quais fatias da reserva #N têm commit vivo (Reserva: #N fatia K)
 #   bash .claude/robo/checkpoint.sh <branch> guardar N   a fatia parada por FORA vai para claude/robo-salvo-bloqueio-N
 #
 # POR QUE RAIAS (decisão do dono, 02/12/2026). Três contas trabalham ao mesmo tempo no mesmo plano.
@@ -205,7 +206,9 @@ reservas_abertas() {
     # num comentário, porque o corpo é o que este script lê: um comentário não chegava ao Plan nem
     # ao fechamento, e o PR saía sem reserva no título — reserva aberta para sempre (revisor,
     # verificação do ciclo 3 das raias).
-    if printf '%s\n' "$corpo" | tr -d '\r' | grep -qx '## Concluída'; then est=concluida; else est=em-curso; fi
+    if printf '%s\n' "$corpo" | tr -d '\r' | grep -qx '## Descartada'; then est=descartada
+    elif printf '%s\n' "$corpo" | tr -d '\r' | grep -qx '## Concluída'; then est=concluida
+    else est=em-curso; fi
     if [ -z "$caminhos" ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$m" "$SEM" "$titulo" "$est"; continue; fi
     printf '%s\n' "$caminhos" | while IFS= read -r c; do
       # Forma do caminho (revisor, ciclo 1: `N8N/lib` contra `N8N/lib/a.mjs` dava COLISAO-OK 0):
@@ -425,11 +428,35 @@ case "$modo" in
     printf '%s\n' "$p" | grep . || true
     echo "PERGUNTAS-OK $(printf '%s\n' "$p" | grep -c . || true)"
     ;;
+  fatias)
+    # Quais fatias da reserva #N estão feitas. "Feita" = existe na história de HEAD um commit com a
+    # linha exata "Reserva: #N fatia K" que nenhum commit posterior reverteu ("This reverts commit
+    # <sha>"). Por que a convenção: "há um commit parecido na história" marcava concluído item
+    # revertido, item refeito depois de descartado, e fatia de nome comum ("regerar o grafo" casa
+    # 13 commits da main) — revisor, verificação final das raias.
+    n="${3:?informe o número da reserva}"
+    [[ "$n" =~ ^[0-9]+$ ]] || parou "número de reserva inválido: $n" 2
+    corpo="$(gh api "repos/$repo/issues/$n" --jq '.body // ""')" || parou "gh api da reserva #$n falhou" 7
+    lista="$(printf '%s\n' "$corpo" | tr -d '\r' | awk '/^## /{dentro=($0 ~ /^## Fatias/); next} dentro && /^[0-9]+\. / { sub(/\..*$/, ""); print }')"
+    [ -n "$lista" ] || parou "a reserva #$n não tem fatias numeradas na seção '## Fatias'" 7
+    total=0; feitas=0
+    while IFS= read -r k; do
+      total=$((total + 1)); achou=""
+      for sha in $(git log --format=%H -F --grep="Reserva: #$n fatia $k" HEAD); do
+        # A linha tem de ser exata (fatia 1 não casa fatia 10), e o commit não pode estar revertido.
+        git log -1 --format=%B "$sha" | grep -qx "Reserva: #$n fatia $k" || continue
+        git log --format=%H -F --grep="This reverts commit $sha" HEAD | grep -q . && continue
+        achou="$sha"; break
+      done
+      if [ -n "$achou" ]; then echo "FATIA $k FEITA ${achou:0:7}"; feitas=$((feitas + 1)); else echo "FATIA $k FALTA"; fi
+    done <<< "$lista"
+    echo "FATIAS-OK $feitas/$total"
+    ;;
   reservas)
     # As reservas abertas de TODAS as raias, paginadas, para o Plan e o integrador: por reserva,
     # um cabeçalho "#<issue> <título>" e os caminhos embaixo ("(sem lista de arquivos)" colide com tudo).
     todas="$(reservas_abertas)" || exit 7
-    printf '%s\n' "$todas" | awk -F'\t' 'NF && !visto[$1]++ { printf "#%s %s [%s]\n", $1, $4, ($5 == "concluida" ? "CONCLUÍDA" : "EM CURSO") }
+    printf '%s\n' "$todas" | awk -F'\t' 'NF && !visto[$1]++ { printf "#%s %s [%s]\n", $1, $4, ($5 == "concluida" ? "CONCLUÍDA" : ($5 == "descartada" ? "DESCARTADA" : "EM CURSO")) }
       NF { printf "    %s\n", ($3 == "<sem-lista>" ? "(sem lista de arquivos)" : $3) }'
     echo "RESERVAS-OK $(printf '%s\n' "$todas" | awk -F'\t' 'NF { print $1 }' | sort -u | grep -c . || true)"
     ;;
