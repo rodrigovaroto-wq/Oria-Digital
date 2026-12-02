@@ -280,7 +280,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    `CHECKPOINT PAROU`, pare e notifique: erro não é "nenhuma reserva".
 
    Despache `subagent_type: "Plan"` com `model: "opus"`. Entregue:
-   - o `<quadro>` e a "Fila do dono";
+   - o `<quadro>`, a "Fila do dono" e a seção "Cancelados pelo dono" de
+     `.claude/robo/QUADRO.md` **da main** (`git grep -h -A200 '^## Cancelados pelo dono' origin/main -- .claude/robo/QUADRO.md`);
    - as perguntas abertas de **todas** as raias (passo 0.7), com o item que cada uma bloqueia;
    - as reservas abertas de **todas** as raias, com o corpo inteiro (a lista de arquivos está
      nele), dizendo quais são da sua raia;
@@ -300,7 +301,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      fazia a fatia escolhendo sozinho o que tinha perguntado;
    - senão, o próximo item que cumpra **as três** condições:
      1. não bloqueado, nem por pergunta aberta nem pela fila do dono, e não cancelado (item
-        com reserva `[DESCARTADA]` aberta, ou marcado "cancelado pelo dono" no plano);
+        com reserva `[DESCARTADA]` aberta, ou listado em "Cancelados pelo dono");
      2. não depende de nenhum item reservado e ainda não integrado à main;
      3. o conjunto de arquivos é **totalmente disjunto** das reservas abertas das outras raias.
         `ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`,
@@ -384,8 +385,9 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
       pergunta (passo 0.7).
    3. A reserva `[DESCARTADA]` **fica aberta**: é ela que diz às três raias, na hora, que o
       item foi cancelado (o Plan nunca escolhe item com reserva `[DESCARTADA]`). Quem a fecha é
-      o integrador, depois de registrar "cancelado pelo dono" no `ESTADO.md` e no plano da main
-      e de todas as fatias dela estarem na main (`/integrador` passo 2).
+      o integrador, depois de registrar o item na seção "Cancelados pelo dono" do quadro
+      compartilhado da main e de a branch da raia não ter nada fora da main (`/integrador`
+      passo 2).
    4. Nunca continue, conclua nem libere uma `[DESCARTADA]`. Para retomar o item, o dono pede
       um item novo.
 

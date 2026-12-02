@@ -55,6 +55,15 @@ Nenhuma.
 
 Nenhum.
 
+## Cancelados pelo dono
+
+<!-- Só o integrador escreve aqui (/integrador passo 3.3), uma linha por item cancelado:
+     - <item> (reserva #<R>, decisão da #<n>, AAAA-MM-DD) — o que já tinha entrado fica
+     O Plan das três raias recebe esta seção em todo turno e nunca escolhe um item listado.
+     Para retomar um item, o dono apaga a linha dele e pede o item de novo. -->
+
+Nenhum.
+
 ## Calibração (uma linha por turno)
 
 <!-- AAAA-MM-DD turno · minutos · fatias fechadas · cortado pelo limite? (s/n) -->

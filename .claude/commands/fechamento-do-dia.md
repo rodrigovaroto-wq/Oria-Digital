@@ -113,7 +113,7 @@ git fetch -q origin main && git merge --no-edit origin/main
     `.claude/COMANDOS-CANONICOS.md` (o bloco "geradores", e `node .claude/conhecimento/indexar.mjs`
     por último). Eles reescrevem o arquivo inteiro, marcas de conflito inclusive. Depois,
     `git add` do regerado.
-  - **`ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`, a "Fila do dono" de
+  - **`ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`, a "Fila do dono" ou os "Cancelados pelo dono" de
     `.claude/robo/QUADRO.md`, `.claude/memory/MEMORY.md` ou `Business Plan/07_decisoes/README.md`**:
     mantenha as duas entradas, a da main e a da branch, sem apagar linha de nenhuma. A exceção é
     a linha "Migration mais nova" do `ESTADO.md`: fica uma só, a que cita a migration de número
