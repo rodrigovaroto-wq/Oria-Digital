@@ -274,7 +274,16 @@ case "$modo" in
   fora)
     # O que a branch mudou contra a main (merge-base: o que veio da main num merge não conta) e o
     # que está na árvore, comparado com a união das reservas ABERTAS desta raia.
+    # HEAD na branch passada: num container novo o checkout é a branch do harness, igual à main,
+    # e o fora dava FORA-OK 0 sobre um diff vazio (revisor, ciclo 1 das raias).
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || parou "HEAD em '$(git rev-parse --abbrev-ref HEAD)', esperava '$branch'" 4
     git rev-parse -q --verify origin/main >/dev/null || parou "sem origin/main: rode git fetch -q origin main" 7
+    # Clone raso + branch que atravessa dias: sem merge-base, `origin/main...HEAD` morre com
+    # "no merge base" (medido pelo revisor, clone --depth 10). Completa a história uma vez.
+    if ! git merge-base origin/main HEAD >/dev/null 2>&1; then
+      [ "$(git rev-parse --is-shallow-repository)" = true ] && git fetch -q --unshallow origin
+      git merge-base origin/main HEAD >/dev/null 2>&1 || parou "sem merge-base entre a branch e a main" 7
+    fi
     # --no-renames: com a detecção de renome (padrão do git), `git mv old/x new/x` mostrava só o
     # destino, e apagar arquivo reservado por outra raia passava como FORA-OK 0 (revisor, ciclo 1).
     mudados="$( { git -c core.quotePath=false diff --no-renames --name-only origin/main...HEAD \

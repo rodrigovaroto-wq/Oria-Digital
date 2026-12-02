@@ -200,6 +200,9 @@ cd "$base/f2"; mkdir -p portal/src; git reset -q --hard HEAD; git clean -fdq
 cd "$base/c0"; mkdir -p portal/src; echo y > portal/src/velho.ts; git add -A; git commit -qm velho; git push -q origin main 2>/dev/null
 cd "$base/f2"; git fetch -q origin main; git merge -q --no-edit origin/main; git mv portal/src/velho.ts N8N/lib/novo.mjs
 s="$(cp_ "$R2" fora)"; confere "renome tirando arquivo da reserva de outra raia → FORA da origem" tem "$s" "FORA portal/src/velho.ts"
+git switch -q -c harness origin/main
+s="$(cp_ "$R2" fora)"; rc=$?; confere "fora com HEAD fora da branch → PAROU 4, nunca FORA-OK 0" test "$rc" = 4
+git switch -q "$R2"
 cd "$base/f1"
 s="$(GH_FALHA=1 bash "$script" "$R1" fora 2>&1)"; rc=$?
 confere "gh falho no fora → exit 7, sem FORA-OK" test "$rc" = 7
