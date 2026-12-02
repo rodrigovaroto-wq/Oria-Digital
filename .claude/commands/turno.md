@@ -237,10 +237,13 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -f state=closed`).
      A decisão entra no registro de decisões pelo `/fechar`.
      **Bloqueio por FORA respondido com "ampliar"?** Faça a ampliação aqui, **antes** de fechar
-     a issue (passo 2, "Ampliar"). `COLISAO-OK 0` → feche e siga; o item volta a ser "em curso"
-     e a fatia guardada em `claude/robo-salvo-bloqueio-<n>` pode ser trazida de volta com
-     `git fetch -q origin claude/robo-salvo-bloqueio-<n> && git restore --source=FETCH_HEAD -- <arquivos>`. COLIDE → não feche: siga o caminho
-     "Ambígua" com o COLIDE no comentário.
+     a issue (passo 2, "Ampliar"; a reserva é a `#<r>` citada no corpo do bloqueio, não o
+     bloqueio). `COLISAO-OK 0` → feche e siga; o item volta a ser `[EM CURSO]`, e o Plan refaz
+     a fatia. **Não restaure a fatia guardada** em `claude/robo-salvo-bloqueio-<n>`: ela é a
+     árvore inteira de outro momento, e copiá-la de volta desfaria, calado, o que a branch e a
+     main mudaram nesses arquivos depois (revisor, verificação do ciclo 3; reproduzido). Ela
+     fica como referência para o Plan. COLIDE → não feche: siga o caminho "Ambígua" com o
+     COLIDE no comentário.
    - **Ambígua ou contraditória.** Comente `[robô] dúvida sobre a sua resposta:` com as
      leituras possíveis e qual você seguiria. Deixe a issue aberta e notifique. Nunca adivinhe.
 
@@ -354,7 +357,12 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
 6. **Concluída ou em curso.** A reserva diz o estado do item no próprio corpo: com a seção
    `## Concluída`, o `reservas` a mostra `[CONCLUÍDA]`; sem ela, `[EM CURSO]`. O Plan só continua
    `[EM CURSO]`; o fechamento só põe `[CONCLUÍDA]` no título do PR, e é pelo título que o
-   integrador fecha a reserva. Quem marca é o passo 2, ao commitar a última fatia do item.
+   integrador fecha a reserva. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
+   revisão final com zero achados: marcada antes, um item que o "pare e relate" devolvia ao dono
+   (que podia mandar reverter) já saía `[CONCLUÍDA]`, o Plan não o continuava e o merge seguinte
+   levava à main o que o dono mandou reverter (revisor, verificação do ciclo 3). O Plan que vê
+   uma reserva `[EM CURSO]` sem fatia faltando responde "item já terminado — falta só o
+   fechamento" e escolhe outro item.
 
 ## 2. Executar
 
@@ -363,14 +371,6 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
 - "Pergunte ANTES" vira o passo 3 deste arquivo.
 - **Não abra PR.** O PR é do `/fechamento-do-dia`.
 - **Não faça `git fetch` da branch do robô** depois do passo 0. Os pushes seguem as regras 2 e 3.
-- **Commitou e empurrou a última fatia do item** (sem bloqueio aberto dele)? Marque a reserva
-  como concluída, na hora, acrescentando a seção ao corpo:
-
-  `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<n> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Concluída\n%s\n' "$(git rev-parse HEAD)" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@- --jq .number < /tmp/robo-reserva.md`
-
-  Tem de imprimir o número da issue. Sem isso (o `test -s` falhou ou o PATCH foi recusado) →
-  notifique e anote no `<quadro>`; o fechamento tenta de novo (passo 3 de lá). Sem a marca, a
-  reserva fica `[EM CURSO]`, o PR sai sem ela no título, e ela nunca fecha.
 - **Antes de cada commit de fatia, confira a reserva:**
 
   ```bash
@@ -383,17 +383,17 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
     1. Já existe `Robô: bloqueio —` aberta para este item e esta raia
        (`bash .claude/robo/checkpoint.sh <sel> perguntas`)? Comente nela
        `[robô] tocou de novo: <linhas FORA>` em vez de abrir outra. Senão, abra a pergunta
-       `Robô: bloqueio — <item> tocou arquivo fora da reserva <marca>` (passo 3), com as linhas
-       `FORA` e as alternativas: ampliar a reserva (se o arquivo não estiver reservado por
+       `Robô: bloqueio — <item> tocou arquivo fora da reserva <marca>` (passo 3), com o número
+       da reserva (`#<r>`), as linhas `FORA` e as alternativas: ampliar a reserva (se o arquivo não estiver reservado por
        outra raia), refazer a fatia sem ele, ou o dono decidir. **Ampliar**, se o dono
        escolher (quem executa é o passo 0.7, ao ler a resposta): guarde o corpo atual e confira
        que guardou
-       (`gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<n> --jq .body > /tmp/robo-reserva-antes.md && test -s /tmp/robo-reserva-antes.md`;
+       (`gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva-antes.md && test -s /tmp/robo-reserva-antes.md`;
        sem isso, não edite nada: o arquivo vazio devolveria um corpo vazio),
-       edite a seção "Arquivos" e rode `bash .claude/robo/checkpoint.sh <sel> colisao <n> todas`
+       edite a seção "Arquivos" e rode `bash .claude/robo/checkpoint.sh <sel> colisao <r> todas`
        (o caminho novo se compara também com as reservas mais novas). `COLISAO-OK 0` → feito.
        Qualquer outra saída → **devolva o corpo guardado**
-       (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@- < /tmp/robo-reserva-antes.md`)
+       (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- < /tmp/robo-reserva-antes.md`)
        e comente o COLIDE no bloqueio, que o 0.7 deixa aberto. Corpo ampliado e não devolvido deixava o
        `fora` aceitar um arquivo de outra raia, calado (revisor, ciclo 3 das raias).
     2. Guarde a fatia fora do espelho e tire-a da árvore. Sem isso, o próximo turno a

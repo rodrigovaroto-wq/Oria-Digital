@@ -183,9 +183,15 @@ e recusado é a regra 3. Use o template, a trilha, as fatias, medido × suposto 
 à mão. Cole a saída literal dos revisores do ciclo zero, com o SHA de `/tmp/robo-revisado`. O
 corpo do PR vai num arquivo em `/tmp`.
 
-**O título traz a raia e só as reservas CONCLUÍDAS nesta branch.** Antes, confira se falta
-marcar alguma: reserva da sua raia `[EM CURSO]` cujo item tem todas as fatias commitadas nesta
-branch e nenhum bloqueio aberto → marque-a agora, como no `/turno` passo 2. Depois liste:
+**O título traz a raia e só as reservas CONCLUÍDAS nesta branch.** A marca se escreve **aqui**,
+depois da revisão final com zero achados (passo 2), e nunca antes: reserva da sua raia
+`[EM CURSO]` cujo item tem todas as fatias commitadas nesta branch e nenhum bloqueio aberto →
+acrescente a seção `## Concluída` ao corpo dela:
+
+`gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<n> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Concluída\n%s\n' "$(git rev-parse HEAD)" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@- --jq .number < /tmp/robo-reserva.md`
+
+Tem de imprimir o número da issue; sem isso, notifique, e a reserva fica fora do título hoje
+(amanhã o fechamento tenta de novo). Depois liste:
 
 ```bash
 bash .claude/robo/checkpoint.sh <sel> reservas
