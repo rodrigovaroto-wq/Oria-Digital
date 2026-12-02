@@ -14,7 +14,7 @@ toca:
   - .claude/robo/PROMPTS-DAS-TAREFAS.md
 ---
 
-# O robô em turnos: três raias em paralelo, dois turnos por raia, foto a cada 10 min, merge só com zero achados
+# O robô em turnos: três raias em paralelo, dois turnos por raia, foto a cada 10 min, merge sem MÉDIO/ALTO
 
 Montado em 02/12/2026, a pedido do dono: executar as fases do plano sem ninguém na frente do
 computador. O dono só entra para responder pergunta ou para fazer o que é de produção.
@@ -52,10 +52,12 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 
 - **Modelo:** Sonnet executa. Opus fica com a estratégia (escolher item e fatias), a revisão e
   a organização (`estado-e-handoff`).
-- **Merge autorizado sem o dono**, desde que tudo esteja verde **e** o revisor independente
-  tenha rodado sem encontrar nenhuma falha, "nem que seja pequena de baixo impacto". O critério
-  é **zero achados de qualquer severidade**. É mais duro que o `/autopilot`, que aceita
-  MÉDIO/BAIXO nomeados no PR.
+- **Merge autorizado sem o dono**, desde que tudo esteja verde **e** os dois revisores
+  independentes fiquem no critério do dono: **nenhum CRÍTICO, ALTO ou MÉDIO, e no máximo 2
+  BAIXO**, listados no PR (decisão de 02/12/2026, ao ligar o merge automático; até então o
+  critério era zero achados de qualquer severidade, "nem que seja pequena de baixo impacto", e
+  ele não convergiu em 6 ciclos de revisão da montagem). É o mesmo critério que o dono usou para
+  fundir o PR das três raias.
 - **Commit de tudo a cada 10 minutos**, em todos os turnos.
 - **Primeiros dias supervisionados** (decisão do dono, 02/12/2026, depois de 6 ciclos de
   revisão que não convergiram a zero): o fechamento para no PR verde e o dono faz o merge. A
@@ -65,8 +67,8 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **Merge automático LIGADO desde 02/12/2026** (decisão do dono, depois do merge do PR #323 das
   três raias, que entrou com 1 ALTO e 4 MÉDIO conhecidos no fluxo "desfazer item" da reserva,
   listados no PR). Com a chave ligada, o fechamento de cada raia funde sozinho com CI verde e
-  zero achados, e o integrador funde um PR por vez. Os achados abertos do #323 só disparam
-  quando o dono manda desfazer ou parar um item já começado.
+  o critério de revisão acima, e o integrador funde um PR por vez. Os achados abertos do #323
+  foram resolvidos no PR seguinte, com a decisão "cancelar = parar e manter".
 - **Issues:** o robô pode abrir e comentar issues neste repositório para perguntar.
 - **Allowlist de `.claude/settings.json`:** autorizada pelo dono. Ela é **ampla de propósito**:
   `Bash(node:*)` e `Bash(git:*)` liberam qualquer coisa que esses dois executem, inclusive
@@ -181,7 +183,7 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   tinha 134 branches em 02/12/2026, e a do robô podia cair na página 2.
 - **O merge vai com `sha=<revisado>`, numa chamada só.** Se o head do PR mudar depois da
   conferência, o GitHub recusa com 409.
-- **Zero achados tem que ser do revisor, não do executor.**
+- **O critério tem que ser do revisor, não do executor.**
   - Quem descarta um achado é um terceiro revisor Opus.
   - A lente de número tem despacho próprio.
   - Sem a linha `ACHADOS: <n>`, o revisor conta como "não rodou" (regra 7).

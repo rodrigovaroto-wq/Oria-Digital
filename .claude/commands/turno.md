@@ -396,7 +396,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    `[DESCARTADA]`; sem nenhuma, `[EM CURSO]`. O Plan só continua `[EM CURSO]`; o fechamento põe
    `[CONCLUÍDA]` no título do PR, e é pelo título que o integrador fecha a reserva. A
    `[DESCARTADA]` fecha pelo integrador, nunca pelo título. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
-   revisão final com zero achados: marcada antes, um item que o "pare e relate" devolvia ao dono
+   revisão final dentro do critério: marcada antes, um item que o "pare e relate" devolvia ao dono
    (que podia mandar reverter) já saía `[CONCLUÍDA]`, o Plan não o continuava e o merge seguinte
    levava à main o que o dono mandou reverter (revisor, verificação do ciclo 3). O Plan que vê
    uma reserva `[EM CURSO]` com `FATIAS-OK k/k` (nenhuma `FALTA`) responde "item já terminado —

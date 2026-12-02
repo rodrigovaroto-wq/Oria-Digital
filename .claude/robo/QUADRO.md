@@ -10,7 +10,8 @@
 Merge automático: LIGADO
 
 <!-- LIGADO por decisão do dono em 02/12/2026, na sessão que montou as três raias (PR #323): o
-     fechamento funde sozinho com CI verde e zero achados dos revisores, e o integrador funde um
+     fechamento funde sozinho com CI verde e os revisores sem CRÍTICO, ALTO ou MÉDIO e com no
+     máximo 2 BAIXO (critério do dono, 02/12/2026), e o integrador funde um
      PR por vez no SHA atual. Antes disso, primeiros dias supervisionados: o fechamento parava no
      PR verde e o dono fazia o merge. Para ligar, troque a linha acima por exatamente
      "Merge automático: LIGADO" — é o que o passo 5.3 do /fechamento-do-dia e o passo 5 do

@@ -191,7 +191,8 @@ git fetch -q origin main && git grep -q '^Merge automático: LIGADO$' origin/mai
 
 **Com `ligado`** — um PR de cada vez, os de raia em ordem de número e o do integrador por último:
 1. O PR cumpre, **no SHA atual do head**, as caixas do `/fechamento-do-dia` passo 5.2: CI verde
-   pelo nome de cada job, Sonar e status combinado; dois revisores Opus com `ACHADOS: 0` **sobre
+   pelo nome de cada job, Sonar e status combinado; dois revisores Opus dentro do critério do
+   `/fechamento-do-dia` passo 2.5 (nenhum CRÍTICO, ALTO ou MÉDIO; no máximo 2 BAIXO) **sobre
    esse SHA**, despachados por você agora se a última revisão foi de outro SHA (o texto do PR
    não prova que a revisão rodou); nenhuma issue `Robô: bloqueio —` aberta da raia do PR
    (`bash .claude/robo/checkpoint.sh integrador perguntas`, paginado; sem `PERGUNTAS-OK` → nenhum
@@ -203,12 +204,12 @@ git fetch -q origin main && git grep -q '^Merge automático: LIGADO$' origin/mai
    o dono ou para amanhã.
 
 **Sem `ligado`** — nenhum merge. Um PR que você atualizou no passo 1 tem um head que **ninguém
-revisou**: o "verde e revisado (ACHADOS: 0)" da raia era de outro SHA, e o merge da main pode ter
+revisou**: o "verde e revisado" da raia era de outro SHA, e o merge da main pode ter
 trazido conflito resolvido por você. Se der tempo até 05:00, despache os dois revisores Opus
 (`/fechamento-do-dia` passo 2.2) sobre o head novo de cada um. Depois, **uma única**
 `PushNotification`, em duas listas:
 - **prontos**: CI verde no head atual, nenhuma issue de bloqueio da raia (modo `perguntas`), e o
-  head atual revisado com `ACHADOS: 0` — por você, se o mudou; pela raia, se não o mudou e o que
+  head atual revisado dentro do critério (nenhum MÉDIO+, no máximo 2 BAIXO) — por você, se o mudou; pela raia, se não o mudou e o que
   veio depois do SHA revisado é só o commit do quadro
   (`git diff --name-only <revisado> <head>` só com `<quadro>`);
 - **atualizados e não revisados**: os que você mudou e não conseguiu revisar a tempo. Não são
