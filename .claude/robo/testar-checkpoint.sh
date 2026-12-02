@@ -40,7 +40,7 @@ DUBLE
 chmod +x "$base/bin/gh"
 export PATH="$base/bin:$PATH"
 
-declare -A ok=() ruim=()
+declare -A ok=() ruim=() pulados=()
 secao=raia1
 confere() { # confere "<descrição>" <comando de teste...>
   local d="$1"; shift
@@ -120,11 +120,20 @@ s="$(cp_ - batimento)"; rc=$?; confere "erro de rede no batimento → PAROU 7, n
 s="$(cp_ claude/robo-2026-12-01 restaurar)"; rc=$?; confere "erro de rede no restaurar → PAROU 7, nunca SEM-FOTO" test "$rc" = 7
 git remote set-url origin "$REMOTO"
 s="$(cp_ claude/robo-2026-12-01 laco 00:00)"; confere "laço depois da hora-limite → FIM" tem "$s" "CHECKPOINT FIM"
-if [ "$(date -d '3 hours ago' +%H%M)" -lt 2358 ]; then
-  s="$(ROBO_CHECKPOINT_SEG=1 ROBO_DURACAO_SEG=2 bash "$script" claude/robo-2026-12-01 laco 23:59 2>&1)"; rc=$?
+# Hora-limite 1 h à frente (nenhuma sessão real tem limite a mais de 5 h). Das 23:00 às 23:59 de
+# SP ela cairia depois da meia-noite: o assert é PULADO em voz alta, nunca some do placar calado.
+if [ "$(date -d '3 hours ago' +%H)" != 23 ]; then
+  s="$(ROBO_CHECKPOINT_SEG=1 ROBO_DURACAO_SEG=2 bash "$script" claude/robo-2026-12-01 laco "$(date -d '2 hours ago' +%H:%M)" 2>&1)"; rc=$?
   confere "laço sai antes da duração pedindo RELIGAR (exit 6)" test "$rc" = 6
+else
+  pulados[$secao]=$(( ${pulados[$secao]:-0} + 1 )); echo "  PULADO [$secao] laço RELIGAR: 23 h em SP, o limite de 1 h cairia amanhã"
 fi
 s="$(cp_ - hora 00:00)"; confere "hora diz PASSOU para 00:00" tem "$s" "00:00: PASSOU"
+# 00:10 de SP do dia 03/12 (03:10 UTC): a parada das 23:30 da rede da raia 2 já passou.
+meia=$(date -d '2026-12-03 00:10 -0300' +%s)
+s="$(ROBO_AGORA=$meia bash "$script" - hora 23:30 2>&1)"; confere "00:10 lê a hora-limite 23:30 de ontem como PASSOU" tem "$s" "23:30: PASSOU"
+s="$(ROBO_AGORA=$meia bash "$script" - hora 05:00 2>&1)"; confere "00:10 lê 05:00 como FALTAM 290 min" tem "$s" "FALTAM 290 min"
+s="$(ROBO_AGORA=$((meia - 3600)) bash "$script" - hora 23:30 2>&1)"; confere "23:10 lê 23:30 como FALTAM 20 min" tem "$s" "FALTAM 20 min"
 for b in claude/robo-2026-11-30 "$R2" claude/robo-3-2026-12-02 claude/robo-integrador-2026-12-02 claude/robo-salvo-2 claude/robo-teste-proxy; do
   git push -q origin "HEAD:refs/heads/$b" 2>/dev/null
 done
@@ -223,7 +232,7 @@ confere "gh falho no fora → exit 7, sem FORA-OK" test "$rc" = 7
 # === placar ========================================================================================
 falhou=0
 for x in raia1 raias reservas; do
-  echo "$x: ${ok[$x]:-0} passaram, ${ruim[$x]:-0} reprovaram"
+  echo "$x: ${ok[$x]:-0} passaram, ${ruim[$x]:-0} reprovaram, ${pulados[$x]:-0} pulados"
   [ "${ruim[$x]:-0}" -eq 0 ] || falhou=1
 done
 exit "$falhou"

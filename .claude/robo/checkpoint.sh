@@ -107,6 +107,20 @@ gitdir="$(git rev-parse --absolute-git-dir)"
 intervalo="${ROBO_CHECKPOINT_SEG:-600}"
 duracao="${ROBO_DURACAO_SEG:-6300}"
 
+# A hora-limite HH:MM de São Paulo (UTC−3, sem horário de verão desde 2019) em segundos. Montada
+# sobre a data de SP de AGORA, ela errava depois da meia-noite: às 00:10, "23:30" virava 23:30 de
+# HOJE, e o turno lia FALTAM 1400 min — a rede da raia 2 (parada 23:30) seguiria revisando e
+# fundindo (revisor, ciclo 1 das raias). Nenhuma sessão dura 12 h: limite mais de 12 h à frente é
+# o de ontem, e já passou. ROBO_AGORA (segundos) só existe para o teste.
+limite_de() {
+  local agora l
+  agora="${ROBO_AGORA:-$(date +%s)}"
+  l=$(date -d "$(date -d "@$((agora - 10800))" -u +%F) $1 -0300" +%s) || return 1
+  [ $((l - agora)) -gt 43200 ] && l=$((l - 86400))
+  echo "$l"
+}
+agora() { echo "${ROBO_AGORA:-$(date +%s)}"; }
+
 # Arquivos que toda raia toca e que têm regime próprio (consolidados pelo integrador, ou
 # derivados regerados no merge com a main). Não contam para reserva nem para colisão.
 compartilhado() {
@@ -206,8 +220,8 @@ case "$modo" in
   laco)
     hhmm="${3:?informe a hora-limite do turno, HH:MM de São Paulo}"
     # São Paulo = UTC−3, sem horário de verão desde 2019.
-    limite=$(date -d "$(date -d '3 hours ago' +%F) $hhmm -0300" +%s) || parou "hora-limite inválida: $hhmm" 2
-    [ "$(date +%s)" -lt "$limite" ] || { echo "CHECKPOINT FIM: já passou da hora-limite $hhmm — não religue"; exit 0; }
+    limite="$(limite_de "$hhmm")" || parou "hora-limite inválida: $hhmm" 2
+    [ "$(agora)" -lt "$limite" ] || { echo "CHECKPOINT FIM: já passou da hora-limite $hhmm — não religue"; exit 0; }
     inicio=$(date +%s)
     fotografar   # a primeira sai na hora: é o sinal positivo de que o checkpoint funciona
     while true; do
@@ -276,8 +290,8 @@ case "$modo" in
     ;;
   hora)
     hhmm="${3:?informe HH:MM de São Paulo}"
-    limite=$(date -d "$(date -d '3 hours ago' +%F) $hhmm -0300" +%s) || parou "hora inválida: $hhmm" 2
-    if [ "$(date +%s)" -ge "$limite" ]; then situacao=PASSOU; else situacao="FALTAM $(( (limite - $(date +%s)) / 60 )) min"; fi
+    limite="$(limite_de "$hhmm")" || parou "hora inválida: $hhmm" 2
+    if [ "$(agora)" -ge "$limite" ]; then situacao=PASSOU; else situacao="FALTAM $(( (limite - $(agora)) / 60 )) min"; fi
     echo "AGORA $(date -d '3 hours ago' +%H:%M) de SP — $hhmm: $situacao"
     ;;
   lista)
