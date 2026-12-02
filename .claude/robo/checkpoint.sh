@@ -441,9 +441,6 @@ case "$modo" in
     echo "PERGUNTAS-OK $(printf '%s\n' "$p" | grep -c . || true)"
     ;;
   fatias)
-    # Um commit está revertido se algum commit da história diz "This reverts commit <ele>", ou
-    # "This reverts commit <M>" de um MERGE M que o trouxe (o botão Revert do GitHub e o
-    # `git revert -m 1` citam o merge do PR, não as fatias — revisor, verificação final).
     # Um commit está revertido se um commit VIVO o reverte: "This reverts commit <ele>", ou de um
     # MERGE que o trouxe pelo 2º pai (botão Revert do GitHub, `git revert -m 1`). Vivo = não
     # revertido por sua vez: o revert do revert devolve o código, e a fatia volta a FEITA (revisor,
@@ -466,8 +463,8 @@ case "$modo" in
       return 1
     }
     # Quais fatias da reserva #N estão feitas. "Feita" = existe na história de HEAD um commit com a
-    # linha exata "Reserva: #N fatia K" que nenhum commit posterior reverteu ("This reverts commit
-    # <sha>"). Por que a convenção: "há um commit parecido na história" marcava concluído item
+    # linha exata "Reserva: #N fatia K" que nenhum revert VIVO desfez (ver `revertida`, acima: o
+    # revert do revert devolve a fatia). Por que a convenção: "há um commit parecido na história" marcava concluído item
     # revertido, item refeito depois de descartado, e fatia de nome comum ("regerar o grafo" casa
     # 13 commits da main) — revisor, verificação final das raias.
     n="${3:?informe o número da reserva}"

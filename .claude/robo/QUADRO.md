@@ -40,10 +40,11 @@ Nenhuma.
      Seção COMPARTILHADA: as três raias escrevem aqui, uma linha por item, terminada pela marca
      da raia. Num conflito de merge, mantenha as linhas dos dois lados. -->
 
-- [ ] 2026-12-02 — Vercel: conferir que um push em `claude/robo-salvo-2` NÃO gera Preview. O painel
-      ignora só `claude/robo-salvo`; `portal/vercel.json` (`ignoreCommand`, padrão
-      `claude/robo-salvo*`) deve cobrir os outros espelhos, mas só vale depois do merge e ainda
-      não foi visto na Vercel. Marcar `[x]` com o status do commit conferido.
+- [x] 2026-12-02 — Vercel: um push em `claude/robo-salvo-2` NÃO gera Preview. Conferido depois do
+      merge do #323: o commit de foto 0a276a6 voltou com o status "Canceled by Ignored Build
+      Step" (`portal/vercel.json`, padrão `claude/robo-salvo*`).
+- [ ] 2026-12-02 — Conta pessoal: colar nas 3 tarefas da raia 1 os prompts novos de
+      `.claude/robo/PROMPTS-DAS-TAREFAS.md` (autorizam fechar as issues do robô). [raia 1]
 - [ ] 2026-12-02 — GitHub, Branches: apagar `claude/robo-teste-proxy`, que sobrou de um teste
       e o proxy não deixa apagar daqui. O robô já a ignora; é só limpeza.
 

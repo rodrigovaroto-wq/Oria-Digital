@@ -14,7 +14,7 @@ toca:
   - .claude/robo/PROMPTS-DAS-TAREFAS.md
 ---
 
-# O robô em turnos: três raias em paralelo, dois turnos por raia, foto a cada 10 min, merge sem MÉDIO/ALTO
+# O robô em turnos: três raias em paralelo, dois turnos por raia, foto a cada 10 min, merge sem CRÍTICO/ALTO/MÉDIO
 
 Montado em 02/12/2026, a pedido do dono: executar as fases do plano sem ninguém na frente do
 computador. O dono só entra para responder pergunta ou para fazer o que é de produção.
@@ -69,7 +69,8 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   listados no PR). Com a chave ligada, o fechamento de cada raia funde sozinho com CI verde e
   o critério de revisão acima, e o integrador funde um PR por vez. Os achados abertos do #323
   foram resolvidos no PR seguinte, com a decisão "cancelar = parar e manter".
-- **Issues:** o robô pode abrir e comentar issues neste repositório para perguntar.
+- **Issues:** o robô pode abrir, comentar e fechar as issues dele neste repositório (perguntas,
+  bloqueios, reservas). Fechar foi autorizado em 02/12/2026, com os prompts novos da raia 1.
 - **Allowlist de `.claude/settings.json`:** autorizada pelo dono. Ela é **ampla de propósito**:
   `Bash(node:*)` e `Bash(git:*)` liberam qualquer coisa que esses dois executem, inclusive
   apagar arquivo ou forçar push. Vale para toda sessão do repositório, não só para o robô. As
@@ -100,8 +101,8 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   por dia em cada espelho de raia (A ~29 fotos + B ~30) e ~7 no do integrador (04:00–05:05). O
   painel ignorava só `claude/robo-salvo`; desde as raias, `portal/vercel.json` tem um
   `ignoreCommand` para `claude/robo-salvo*` (espelhos e `claude/robo-salvo-bloqueio-<n>`; o root
-  directory do projeto é `portal`, `portal/README.md`). O comando foi medido em `/bin/sh`; o
-  efeito na Vercel de verdade só se mede depois do merge.
+  directory do projeto é `portal`, `portal/README.md`). Medido na Vercel de verdade em
+  02/12/2026: a foto 0a276a6 em `claude/robo-salvo-2` voltou "Canceled by Ignored Build Step".
 
 ## Por que cada número
 
@@ -288,5 +289,5 @@ Esses itens vão para a "Fila do dono" do QUADRO.
 - **A janela do integrador é de 1 h (04:00–05:00)** para atualizar PRs, consolidar, revisão
   (dois Opus) e CI (5–7 min). Na parada dura, o PR do integrador fica aberto e o de amanhã
   continua nele.
-- **O ignoreCommand da Vercel só é verificado depois do merge** (o `vercel.json` vale a partir da
-  main). Item aberto na "Fila do dono" do quadro até a verificação.
+- **O ignoreCommand da Vercel foi verificado depois do merge do #323:** a foto 0a276a6 em
+  `claude/robo-salvo-2` voltou "Canceled by Ignored Build Step".

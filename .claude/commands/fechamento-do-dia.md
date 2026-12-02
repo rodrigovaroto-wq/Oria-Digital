@@ -1,5 +1,5 @@
 ---
-description: "Fechamento do dia do robô: atualiza com a main, revisão independente sem MÉDIO/ALTO e com menos de 3 BAIXO, PR, CI verde e merge autorizado pelo dono"
+description: "Fechamento do dia do robô: atualiza com a main, revisão independente sem CRÍTICO, ALTO ou MÉDIO e com no máximo 2 BAIXO, PR, CI verde e merge autorizado pelo dono"
 argument-hint: "1 | 2 | 3 (vazio = 1)"
 disable-model-invocation: true
 ---
@@ -191,7 +191,7 @@ git fetch -q origin main && git merge --no-edit origin/main
 
 Siga `.claude/commands/autopilot.md` **etapa 5**, menos o passo 5.1 de lá: o push já foi feito,
 e recusado é a regra 3. Use o template, a trilha, as fatias, medido × suposto e o que o dono faz
-à mão. Cole a saída literal dos revisores do ciclo zero, com o SHA de `/tmp/robo-revisado`. O
+à mão. Cole a saída literal dos revisores do ciclo que passou (passo 2.6) e os BAIXO deixados, com o SHA de `/tmp/robo-revisado`. O
 corpo do PR vai num arquivo em `/tmp`.
 
 **O título traz a raia e só as reservas CONCLUÍDAS.** A marca de concluída se
@@ -280,7 +280,7 @@ está no HEAD.
    - Sem `ligado` → não faça o merge.
      1. Escreva no `<quadro>` a linha `Aguardando aprovação do dono: PR #N`.
      2. Faça o "Salvar e sair".
-     3. `PushNotification`: "Oria raia <N>: PR #N revisado (sem MÉDIO/ALTO, <b> BAIXO) e com CI verde no SHA
+     3. `PushNotification`: "Oria raia <N>: PR #N revisado (sem CRÍTICO/ALTO/MÉDIO, <b> BAIXO) e com CI verde no SHA
         <7 primeiros de /tmp/robo-revisado>. Depois dele só o commit do quadro. Faça o merge
         pelo app do GitHub." O "Salvar e sair" muda o head (o quadro); o aviso diz isso em vez
         de chamar de "verde e revisado" um head que o CI ainda não viu.
