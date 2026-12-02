@@ -44,7 +44,9 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   O checkpoint de 10 min limita a perda, se o limite cortar mesmo assim.
 - **O fechamento fica dentro do turno B**, e não numa janela própria às 18:40. Uma terceira
   janela de 5h por dia gasta o limite semanal que o dono quer preservar. A tarefa das 18:40 só
-  age se o turno B não terminou.
+  age se a branch do robô não foi integrada **e** o QUADRO dela não registra "dia sem merge" de
+  hoje. Na 2ª versão, um dia sem merge fazia a rede refazer até 3 ciclos de revisão (revisor,
+  ciclo 2).
 - **O PR só abre no fechamento.** O `suites.yml` roda em `pull_request` e em push na `main`.
   Antes do PR, os ~25 pushes de checkpoint por turno custam zero check. Com o PR aberto, cada
   push dispararia 8 checks e cancelaria o anterior.
@@ -57,10 +59,22 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   "responda nesta sessão" punha a sessão do turno A a commitar na branch enquanto o turno B
   rodava. O revisor mostrou que a fusão de A apagaria os commits de B. **Abrir e comentar issue
   depende de autorização do dono, ainda pendente em 02/12/2026.**
-- **Uma branch, uma sessão.** Três mecanismos garantem isso:
-  - o turno B fecha até 18:20;
-  - a rede das 18:40 só age se a branch ainda existe;
+- **Uma branch, uma sessão.** O orçamento em minutos é disciplina do próprio Sonnet e não
+  impede o turno A de seguir vivo às 12:50. Por isso há travas duras:
+  - hora-limite: A às 12:00, B às 16:30;
+  - o turno que encontra commit de menos de 15 min na branch para;
+  - o fechamento do B termina até 18:20;
   - a fusão usa lease explícito com o SHA que o próprio turno empurrou.
+
+  Push ou lease recusado significa outra sessão na branch. O robô para e notifica, porque
+  fetch + novo lease apagaria o trabalho dela.
+- **O dono e o robô usam o mesmo login no GitHub.** O que os separa é o prefixo `[robô]` nos
+  comentários do robô. Sem ele, a recomendação do próprio robô virava "resposta do dono"
+  (revisor, ciclo 2).
+- **Listar branches por `git/matching-refs`, não por `branches?per_page=100`.** O repositório
+  tinha 134 branches em 02/12/2026, e a do robô podia cair na página 2.
+- **PR do robô fundido à mão: use o método `merge`, ou apague a branch.** Squash deixa
+  `ahead_by` > 0. O `/turno` também reconhece pelo PR fundido com a mesma ponta.
 - **O fechamento não tem checkpoint.** É a única exceção aos 10 min. Com o PR aberto, cada
   push dispara os 8 checks e põe no PR conteúdo não revisado. Por isso o merge vai com
   `sha=<revisado>`. Cada correção do fechamento já é um commit de fatia.

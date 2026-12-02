@@ -38,14 +38,27 @@ empurrar() {
   exit 3
 }
 
+pulos=0
 while true; do
   sleep "$intervalo"
   # git ocupado nesta volta: pula. Merge, revert, cherry-pick ou rebase em curso: commitar agora
   # gravaria marcadores de conflito e um merge que a fusão depois achata (reproduzido em 02/12).
-  [ -e "$gitdir/index.lock" ] && continue
-  for estado in MERGE_HEAD REVERT_HEAD CHERRY_PICK_HEAD rebase-merge rebase-apply; do
-    [ -e "$gitdir/$estado" ] && continue 2
+  # Mas pular sem teto deixava o checkpoint "ligado" sem fazer nada: com um index.lock órfão ou
+  # um MERGE_HEAD abandonado, 5 voltas, 0 commits, nenhuma saída (revisor, ciclo 2). Na 3ª volta
+  # pulada seguida (30 min sem proteção), ele morre e reacorda a sessão.
+  ocupado=""
+  for estado in index.lock MERGE_HEAD REVERT_HEAD CHERRY_PICK_HEAD rebase-merge rebase-apply; do
+    [ -e "$gitdir/$estado" ] && ocupado="$estado" && break
   done
+  if [ -n "$ocupado" ]; then
+    pulos=$((pulos + 1))
+    if [ "$pulos" -ge 3 ]; then
+      echo "CHECKPOINT PAROU: git ocupado há $pulos voltas seguidas ($ocupado)" >&2
+      exit 5
+    fi
+    continue
+  fi
+  pulos=0
   atual="$(git rev-parse --abbrev-ref HEAD)"
   if [ "$atual" != "$branch" ]; then
     echo "CHECKPOINT PAROU: HEAD em '$atual', esperava '$branch'" >&2
