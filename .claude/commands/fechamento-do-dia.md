@@ -115,7 +115,10 @@ Três diferenças:
 - Correção de CI é fatia: commit + `git push`. Ela muda o SHA, então **volte ao passo 1**. A
   revisão e os portões valem só para o SHA em que rodaram.
 
-**Despertou e `/tmp/robo-revisado` não existe** (o container foi trocado)? Volte ao passo 0.
+**Despertou e `/tmp/robo-revisado` não existe** (o container foi trocado)? Siga o bloco **"Rede
+das 18:40"** do passo 0, mesmo sendo o turno B. O bloco do turno B supõe que você já está na
+branch do robô, mas um container novo começa na branch do harness. Ali, a revisão de
+`origin/main...HEAD` sairia vazia e daria um falso `ACHADOS: 0`.
 Nunca recrie esse arquivo com `git rev-parse HEAD`: ele registra o que foi revisado, não o que
 está no HEAD.
 

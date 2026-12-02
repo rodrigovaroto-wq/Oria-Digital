@@ -3,7 +3,7 @@
 # trabalho. Quatro modos, todos aqui para que a lógica delicada seja testada uma vez, e não
 # reinterpretada por quem lê o /turno:
 #
-#   bash .claude/robo/checkpoint.sh <branch> laco        foto agora e a cada 10 min (segundo plano)
+#   bash .claude/robo/checkpoint.sh <branch> laco HH:MM  foto agora e a cada 10 min, até HH:MM de SP
 #   bash .claude/robo/checkpoint.sh <branch> uma         uma foto só, e sai
 #   bash .claude/robo/checkpoint.sh -        batimento   minutos desde a última foto, de qualquer branch
 #   bash .claude/robo/checkpoint.sh <branch> restaurar   traz de volta o que o turno cortado deixou
@@ -26,6 +26,10 @@
 # POR QUE O LAÇO SAI SOZINHO ANTES DE 105 MIN (com 600 s, aos 100). Tarefa em segundo plano neste harness morre no limite
 # de tempo (padrão 30 min, máximo 2 h) — e morta, ela não diz nada além da última foto. Saindo
 # antes, com uma linha que manda religar, o turno sabe o que fazer (regra 7).
+# POR QUE O LAÇO RECEBE A HORA-LIMITE. Sem ela, um turno cortado pelo limite de uso deixava o
+# laço vivo até 105 min depois do último religamento: às 12:50 o turno B lia "batimento 9 min"
+# e desistia (revisor, 02/12/2026). Depois da hora-limite o laço sai calado (FIM), e o turno
+# não o religa.
 set -u
 branch="${1:?informe a branch (ou - no modo batimento)}"
 modo="${2:?informe o modo: laco | uma | batimento | restaurar}"
@@ -82,10 +86,18 @@ case "$modo" in
     fotografar
     ;;
   laco)
+    hhmm="${3:?informe a hora-limite do turno, HH:MM de São Paulo}"
+    # São Paulo = UTC−3, sem horário de verão desde 2019.
+    limite=$(date -d "$(date -d '3 hours ago' +%F) $hhmm -0300" +%s) || parou "hora-limite inválida: $hhmm" 2
+    [ "$(date +%s)" -lt "$limite" ] || { echo "CHECKPOINT FIM: já passou da hora-limite $hhmm — não religue"; exit 0; }
     inicio=$(date +%s)
     fotografar   # a primeira sai na hora: é o sinal positivo de que o checkpoint funciona
     while true; do
       sleep "$intervalo"
+      if [ "$(date +%s)" -ge "$limite" ]; then
+        echo "CHECKPOINT FIM: hora-limite $hhmm — não religue"
+        exit 0
+      fi
       fotografar
       # Sai se a PRÓXIMA volta passaria da duração: a 1ª versão conferia depois e saía uma volta
       # tarde (6600 s com 6300 pedidos, medido pelo revisor), comendo a folga até as 2 h.

@@ -111,15 +111,33 @@ git fetch -q origin main
    `timeout: 7200000`**. Sem o timeout, o harness o mata em 30 min.
 
    ```bash
-   bash .claude/robo/checkpoint.sh <branch> laco
+   bash .claude/robo/checkpoint.sh <branch> laco <HH:MM>
    ```
+
+   `<HH:MM>` é a hora-limite do laço:
+
+   | Quem | Hora-limite do laço |
+   |---|---|
+   | Turno A | 12:10 |
+   | Turno B, inclusive o fechamento | 17:45 |
+   | Rede | 21:35 |
+
+   Depois dela o laço sai sozinho, e a foto não finge um turno vivo para o próximo.
 
    Ele imprime `foto <sha>` na hora: é o sinal positivo. Guarde o id da tarefa.
 
-   **Sempre que essa tarefa terminar**, leia a última linha:
+   **Quando essa tarefa terminar sem que você a tenha parado com `TaskStop`**, leia a última
+   linha:
    - `CHECKPOINT PAROU` → regra 4;
-   - qualquer outra (`CHECKPOINT RELIGAR`, ou uma `foto` de quando o harness a matou) →
-     religue na hora, com o mesmo comando.
+   - `CHECKPOINT FIM` → não religue: passou da hora-limite, vá para o "Salvar e sair";
+   - `CHECKPOINT RELIGAR`, ou uma `foto` (o harness a matou) → religue na hora, com o mesmo
+     comando.
+
+   Se foi você quem a parou (`TaskStop`), não religue, a não ser que o passo diga para religar.
+
+   **Antes de cada despacho de agente** (Plan, especialista, revisor), pare o laço e religue-o.
+   Ele só é religado com a sessão livre, e um despacho de 40 min o deixaria sem foto no meio
+   do despacho.
 6. **PR esquecido.** Um PR aberto na branch do robô faria cada push de fatia disparar os 8
    checks. Feche-o:
 
@@ -184,6 +202,15 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
 - "Pergunte ANTES" vira o passo 3 deste arquivo.
 - **Não abra PR.** O PR é do `/fechamento-do-dia`.
 - **Não faça `git fetch` da branch do robô** depois do passo 0. Os pushes seguem as regras 2 e 3.
+- **"Pare e relate" da etapa 3 de lá** (3º ciclo de revisão ainda com CRÍTICO/ALTO) vira o
+  seguinte:
+  1. Abra uma pergunta ao dono (passo 3), com os achados e as alternativas: corrigir de outro
+     jeito, reverter as fatias do item, ou o dono decidir.
+  2. Registre o item como bloqueado no QUADRO.
+  3. Faça o "Salvar e sair" (passo 4.2).
+
+  Não siga para outro item: as fatias com achado já estão na branch, e o fechamento do dia
+  não passaria.
 
 Ao despachar `revisor-defeito-silencioso` ou `estado-e-handoff`, passe `model: "opus"`.
 

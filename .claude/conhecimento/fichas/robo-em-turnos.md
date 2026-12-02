@@ -53,6 +53,10 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **O proxy não aceita ref fora de `refs/heads`** (403). Por isso a foto vai para uma branch.
 - **Issue, comentário, fechar e abrir PR e merge passam pelo proxy.** Testado com pedidos
   inválidos, que voltam com 422/404 e não com 403.
+- **O laço recebe a hora-limite do turno** (A 12:10, B 17:45, rede 21:35) e sai calado depois
+  dela. Sem isso, um turno cortado pelo limite de uso deixava o laço vivo até 105 min depois, e o
+  turno seguinte lia "batimento 9 min" e desistia (revisor, ciclo 5). O laço também é religado
+  antes de cada despacho de agente, porque só pode ser religado com a sessão livre.
 - **Tarefa em segundo plano morre no limite de tempo do harness:** 30 min por padrão, 2 h no
   máximo. Por isso o laço do checkpoint roda com `timeout: 7200000`, sai sozinho antes de passar de 105 min (com fotos de 600 s, aos 100)
   pedindo para ser religado, e o turno religa sempre que a tarefa termina.
