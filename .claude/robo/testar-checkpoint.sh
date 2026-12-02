@@ -203,6 +203,7 @@ jq -n \
 ## Concluída
 abc1234" \
   --arg b25 "$(printf '## Item\nX\n\n## Fatias\n1. uma\n2. duas\n10. dez\n- nota solta\n\n## Arquivos\n- `a.txt`\n\n## Descartada\nmotivo\n')" \
+  --arg b26 "$(corpo Y2 '- `a.txt`')" \
   --arg b24 "$(corpo W '- `N8N/lib/d.mjs`')
 nota: ainda não é ## Concluída" \
   '[{number:10,title:"Robô: trabalho — X [raia 1]",body:$b10},
@@ -220,7 +221,8 @@ nota: ainda não é ## Concluída" \
     {number:22,title:"Robô: trabalho — U [raia 2]",body:$b22},
     {number:23,title:"Robô: trabalho — V [raia 2]",body:$b23},
     {number:24,title:"Robô: trabalho — W [raia 2]",body:$b24},
-    {number:25,title:"Robô: trabalho — X [raia 2]",body:$b25}]' > "$GH_ISSUES"
+    {number:25,title:"Robô: trabalho — X [raia 2]",body:$b25},
+    {number:26,title:"Robô: trabalho — Y2 [raia 3]",body:$b26}]' > "$GH_ISSUES"
 novo_remoto
 (cd "$base/c0" && mkdir -p N8N/lib && echo z > N8N/lib/z.mjs && git add -A && git commit -qm lib && git push -q origin main 2>/dev/null)
 clone f2 "$R2"; cd "$base/f2"
@@ -231,7 +233,7 @@ confere "e só ela (a #11 é da mesma raia)" tem "$s" "COLISAO-OK 1"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 colisao 12 2>&1)"
 confere "reserva mais antiga na 2ª página da API ainda colide" tem "$s" "COLIDE #10"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 reservas 2>&1)"
-confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 13"
+confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 14"
 confere "reserva com '## Descartada' sai como DESCARTADA" tem "$s" "#25 Robô: trabalho — X [raia 2] [DESCARTADA]"
 confere "reserva com '## Concluída' no corpo sai como CONCLUÍDA" tem "$s" "#23 Robô: trabalho — V [raia 2] [CONCLUÍDA]"
 confere "e a sem ela, como EM CURSO" tem "$s" "#22 Robô: trabalho — U [raia 2] [EM CURSO]"
@@ -327,7 +329,9 @@ git revert --no-edit "$(git rev-parse HEAD)" >/dev/null
 s="$(cp_ raia2 fatias 25)"; confere "revert do revert (o código voltou) devolve a fatia a FEITA" bash -c '! printf "%s" "$1" | grep -q "FATIA 2 FALTA"' _ "$s"
 inst="$base/instavel"; : > "$inst"
 s="$(GH_POR_PAGINA=2 GH_INSTAVEL="$inst" bash "$script" raia2 reservas 2>&1)"
-confere "paginação instável: relê até duas leituras iguais e não perde reserva" tem "$s" "RESERVAS-OK 13"
+confere "paginação instável: relê até duas leituras iguais e não perde reserva" tem "$s" "RESERVAS-OK 14"
+# Reserva DESCARTADA de outra raia não colide: #25 [raia 2, descartada] tem a.txt; #26 [raia 3] também.
+s="$(cp_ raia3 colisao 26)"; confere "reserva descartada de outra raia não segura arquivo" tem "$s" "COLISAO-OK 0"
 s="$(cp_ raia2 fatias 13)"; rc=$?; confere "reserva sem fatias numeradas → PAROU 7, não '0/0 feitas'" test "$rc" = 7
 
 # === placar ========================================================================================

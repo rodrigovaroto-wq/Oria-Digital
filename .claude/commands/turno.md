@@ -162,7 +162,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    |---|---|
    | `SEM-FOTO`, `IGNORADA` ou `NADA-A-RESTAURAR` | Siga |
    | `AVANCEI` | Havia commits que não subiram. `git push`, e siga |
-   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. **Não termine nem commite antes do passo 0.7**: o dono pode ter cancelado o item dela de noite, e "parar e manter" não manda à main uma fatia feita depois da ordem de parar (revisor, rodada 1 dos ajustes). Depois do 0.7: item cancelado → descarte só a fatia, sem levar junto o que você já escreveu no `<quadro>` neste turno: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>` (acrescente `.claude/robo/QUADRO.md` se escreveu nele), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido); senão, termine-a e commite |
+   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. **Não termine nem commite antes do passo 0.7**: o dono pode ter cancelado o item dela de noite, e "parar e manter" não manda à main uma fatia feita depois da ordem de parar (revisor, rodada 1 dos ajustes). Depois do 0.7: item cancelado (a reserva da fatia aparece `[DESCARTADA]` no `reservas`, decidido agora ou num turno anterior: um corte entre o 0.7 e o descarte não pode fazer a fatia voltar como trabalho) → descarte só a fatia, sem levar junto o que você já escreveu no `<quadro>` neste turno: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>` (acrescente `.claude/robo/QUADRO.md` se escreveu nele), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido); senão, termine-a e commite |
    | `CHECKPOINT PAROU` | Regra 4 |
 
    As perguntas abertas não se perdem num descarte, porque elas moram no GitHub (passo 0.7).
@@ -280,8 +280,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    `CHECKPOINT PAROU`, pare e notifique: erro não é "nenhuma reserva".
 
    Despache `subagent_type: "Plan"` com `model: "opus"`. Entregue:
-   - o `<quadro>`, a "Fila do dono" e a seção "Cancelados pelo dono" de
-     `.claude/robo/QUADRO.md` **da main** (`git grep -h -A200 '^## Cancelados pelo dono' origin/main -- .claude/robo/QUADRO.md`);
+   - o `<quadro>` e a "Fila do dono";
    - as perguntas abertas de **todas** as raias (passo 0.7), com o item que cada uma bloqueia;
    - as reservas abertas de **todas** as raias, com o corpo inteiro (a lista de arquivos está
      nele), dizendo quais são da sua raia;
@@ -301,7 +300,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      fazia a fatia escolhendo sozinho o que tinha perguntado;
    - senão, o próximo item que cumpra **as três** condições:
      1. não bloqueado, nem por pergunta aberta nem pela fila do dono, e não cancelado (item
-        com reserva `[DESCARTADA]` aberta, ou listado em "Cancelados pelo dono");
+        com reserva `[DESCARTADA]` aberta: ela é o registro permanente do cancelamento);
      2. não depende de nenhum item reservado e ainda não integrado à main;
      3. o conjunto de arquivos é **totalmente disjunto** das reservas abertas das outras raias.
         `ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`,
@@ -383,12 +382,16 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
       perder a decisão: com a marca, o item já está parado para as três raias.
    2. Só então comente `[robô] entendi assim: item cancelado; o que já entrou fica` e feche a
       pergunta (passo 0.7).
-   3. A reserva `[DESCARTADA]` **fica aberta**: é ela que diz às três raias, na hora, que o
-      item foi cancelado (o Plan nunca escolhe item com reserva `[DESCARTADA]`). Quem a fecha é
-      o integrador, depois de o PR em que ele registrou o cancelamento entrar na main e de a
-      branch da raia não ter, fora da main, mudança além dos quadros (`/integrador` passo 2).
-   4. Nunca continue, conclua nem libere uma `[DESCARTADA]`. Para retomar o item, o dono apaga
-      a linha dele em "Cancelados pelo dono" e pede o item de novo; ele ganha reserva nova.
+   3. A reserva `[DESCARTADA]` **fica aberta para sempre**: é ela o registro do cancelamento,
+      que o Plan das três raias recebe em todo turno (o Plan nunca escolhe item com reserva
+      `[DESCARTADA]`). Ela não segura arquivo de ninguém: o `colisao` a ignora, porque ninguém
+      trabalha no item. Nenhuma sessão do robô a fecha.
+   4. Nunca continue, conclua nem libere uma `[DESCARTADA]`. Para retomar o item, o dono fecha
+      a issue dela e pede o item de novo; ele ganha reserva nova.
+   5. A resposta pede para **tirar o código** ("reverter", "desfazer o que entrou")? O robô não
+      reverte. **Antes do passo 2** (com a pergunta ainda aberta), ponha na "Fila do dono" `pedir o item "reverter <item>" (decisão da #<n>)` e
+      notifique uma vez: é o dono quem põe o item de reverter no plano, e ele passa pelo fluxo
+      normal de reserva, revisão e merge.
 
    Reserva concluída **não** se fecha aqui: quem a fecha é o integrador, quando o PR que a
    contém entra na main.
@@ -396,7 +399,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    seção `## Concluída`, o `reservas` a mostra `[CONCLUÍDA]`; com `## Descartada`,
    `[DESCARTADA]`; sem nenhuma, `[EM CURSO]`. O Plan só continua `[EM CURSO]`; o fechamento põe
    `[CONCLUÍDA]` no título do PR, e é pelo título que o integrador fecha a reserva. A
-   `[DESCARTADA]` fecha pelo integrador, nunca pelo título. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
+   `[DESCARTADA]` fica aberta como registro do cancelamento e só o dono a fecha (passo 1.5). Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
    revisão final dentro do critério: marcada antes, um item que o "pare e relate" devolvia ao dono
    (que podia mandar reverter) já saía `[CONCLUÍDA]`, o Plan não o continuava e o merge seguinte
    levava à main o que o dono mandou reverter (revisor, verificação do ciclo 3). O Plan que vê
@@ -462,10 +465,11 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
   seguinte:
   1. Abra uma pergunta ao dono (passo 3), com o título começando por `Robô: bloqueio —` e
      terminando com a `<marca>`, os achados e as alternativas: corrigir de outro jeito;
-     cancelar o item (o robô para e mantém: as fatias já feitas seguem na branch e vão à main
-     quando a revisão do fechamento passar, com os achados corrigidos); cancelar e pedir um
-     item novo "reverter <item>", que desfaz as fatias pelo fluxo normal; ou o dono decidir.
-     Nunca ofereça "reverter" como se o robô fosse desfazer sozinho: ele não desfaz. Enquanto ela estiver aberta, o fechamento
+     cancelar o item (o robô para e mantém: as fatias já feitas seguem na branch, e o
+     fechamento só as funde com a revisão no critério; sem correção, a raia fica em "dia sem
+     merge", com aviso, até o dono decidir); ou o dono decidir. Se o dono quiser o código fora,
+     ele mesmo pede o item "reverter <item>" (passo 1.5.5). Nunca ofereça "reverter" como ação
+     do robô: ele não desfaz. Enquanto ela estiver aberta, o fechamento
      da sua raia não faz merge.
   2. Registre o item como bloqueado no `<quadro>`.
   3. Faça o "Salvar e sair" (passo 4.2).

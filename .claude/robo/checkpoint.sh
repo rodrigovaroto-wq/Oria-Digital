@@ -505,8 +505,13 @@ case "$modo" in
     # Reserva da mesma raia não colide: a raia trabalha um item de cada vez, na mesma branch.
     # Reserva sem lista de arquivos colide com tudo — não há como provar que é disjunta.
     colide=" "
-    while IFS=$'\t' read -r on om oc _; do
+    while IFS=$'\t' read -r on om oc _ oe; do
       [ -n "$on" ] || continue
+      # Reserva [DESCARTADA] de outra raia não segura arquivo: o item foi cancelado pelo dono e
+      # ninguém trabalha nele. Ela fica aberta só como registro do cancelamento (o Plan não
+      # escolhe o item). Antes, ela segurava os arquivos até um ciclo de registro no integrador
+      # que achou um defeito novo a cada revisão (rodadas 1–3 dos ajustes).
+      [ "$oe" = descartada ] && continue
       # `todas` (3º argumento): depois de AMPLIAR a reserva, os caminhos novos se comparam também
       # com as reservas mais novas, que já passaram no colisao delas sem vê-los (revisor, ciclo 2).
       { [ "$on" -lt "$n" ] || [ "$quais" = todas ]; } && [ "$on" != "$n" ] && [ "$om" != "$marca" ] || continue
