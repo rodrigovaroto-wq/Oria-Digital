@@ -157,6 +157,9 @@ so_linha_da_migration() {
 # contém o outro. Comparação literal: "$a"* entre aspas não expande glob.
 sobrepoe() {
   [ "$1" = "$2" ] && return 0
+  # `x/` e `x` são o mesmo caminho: um arquivo novo sem ponto no nome (`N8N/bin/rodar`) vira pasta
+  # pela regra da pasta nova, e o fora acusava o próprio arquivo reservado (revisor, ciclo 3).
+  [ "$1" = "$2/" ] || [ "$1/" = "$2" ] && return 0
   case "$1" in */) case "$2" in "$1"*) return 0 ;; esac ;; esac
   case "$2" in */) case "$1" in "$2"*) return 0 ;; esac ;; esac
   return 1

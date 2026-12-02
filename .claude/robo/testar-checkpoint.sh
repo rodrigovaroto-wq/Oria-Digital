@@ -190,6 +190,7 @@ jq -n \
   --arg b18 "$(corpo R '- `portal/src/app/casos/[id]/page.tsx`')" \
   --arg b19 "$(corpo S '- `N8N/novo`')" \
   --arg b20 "$(corpo T '- `N8N/novo/b.mjs`')" \
+  --arg b22 "$(corpo U '- `N8N/bin/rodar`')" \
   '[{number:10,title:"Robô: trabalho — X [raia 1]",body:$b10},
     {number:11,title:"Robô: trabalho — Y [raia 2]",body:$b11},
     {number:12,title:"Robô: trabalho — Z [raia 2]",body:$b12},
@@ -201,7 +202,8 @@ jq -n \
     {number:18,title:"Robô: trabalho — R [raia 2]",body:$b18},
     {number:19,title:"Robô: trabalho — S [raia 1]",body:$b19},
     {number:20,title:"Robô: trabalho — T [raia 3]",body:$b20},
-    {number:21,title:"Robô: qual fonte? [raia 2]",body:"x"}]' > "$GH_ISSUES"
+    {number:21,title:"Robô: qual fonte? [raia 2]",body:"x"},
+    {number:22,title:"Robô: trabalho — U [raia 2]",body:$b22}]' > "$GH_ISSUES"
 novo_remoto
 (cd "$base/c0" && mkdir -p N8N/lib && echo z > N8N/lib/z.mjs && git add -A && git commit -qm lib && git push -q origin main 2>/dev/null)
 clone f2 "$R2"; cd "$base/f2"
@@ -212,7 +214,7 @@ confere "e só ela (a #11 é da mesma raia)" tem "$s" "COLISAO-OK 1"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 colisao 12 2>&1)"
 confere "reserva mais antiga na 2ª página da API ainda colide" tem "$s" "COLIDE #10"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 reservas 2>&1)"
-confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 9"
+confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 10"
 confere "reservas traz o título (o item)" tem "$s" "#12 Robô: trabalho — Z [raia 2]"
 confere "reserva sem lista aparece como tal" tem "$s" "    (sem lista de arquivos)"
 s="$(GH_FALHA=1 bash "$script" raia2 reservas 2>&1)"; rc=$?
@@ -262,6 +264,9 @@ s="$(cp_ "$R2" fora)"
 confere "arquivo em rota [id] reservado não é FORA" bash -c '! printf "%s" "$1" | grep -q "FORA portal"' _ "$s"
 confere "trocar só a linha 'Migration mais nova' do ESTADO.md não é FORA (o run.sh do CI exige)" bash -c '! printf "%s" "$1" | grep -q "FORA ESTADO.md"' _ "$s"
 confere "índice da memória é acréscimo, não FORA" tem "$s" "FORA-OK 0"
+mkdir -p N8N/bin; echo r > N8N/bin/rodar
+s="$(cp_ "$R2" fora)"; confere "arquivo novo sem ponto, reservado, não é FORA" bash -c '! printf "%s" "$1" | grep -q "FORA N8N/bin/rodar"' _ "$s"
+rm -r N8N/bin
 echo "outra linha" >> ESTADO.md
 s="$(cp_ "$R2" fora)"; confere "qualquer outra linha no ESTADO.md continua FORA" tem "$s" "FORA ESTADO.md"
 s1="$(cp_ "$R2" guardar 98)"; s2="$(cp_ "$R2" guardar 98)"
