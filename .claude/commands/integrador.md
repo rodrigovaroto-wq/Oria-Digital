@@ -31,7 +31,11 @@ item do passo 2 e antes de cada despacho de agente. `PASSOU` → vá para o "Sal
 ```bash
 date +%s > /tmp/robo-inicio
 git fetch -q origin main
+test "$(git rev-parse --is-shallow-repository)" = false || git fetch -q --unshallow origin
 ```
+
+O clone é raso; sem a história inteira, o merge da main nas branches das raias morre com "no
+merge base" (ver o passo 0 do `/turno`).
 
 1. **Outro integrador vivo?** `bash .claude/robo/checkpoint.sh integrador batimento`. Menos de 15
    min → notifique e encerre. `CHECKPOINT PAROU` → regra 4.
@@ -85,14 +89,17 @@ de novo sozinho no push.
 
 ## 2. Fechar as reservas integradas
 
-Reservas abertas (`Robô: trabalho —`, `/turno` passo 1.1) e os PRs de raia já fundidos:
+Reservas abertas (`Robô: trabalho —`, `/turno` passo 1.1), paginadas pelo script, e os PRs de
+raia já fundidos:
 
 ```bash
-gh api 'repos/rodrigovaroto-wq/Oria-Digital/issues?state=open&per_page=100' --jq '.[] | select(.pull_request | not) | select(.title | startswith("Robô: trabalho —")) | "\(.number) \(.title)"'
+bash .claude/robo/checkpoint.sh integrador reservas
 gh api 'repos/rodrigovaroto-wq/Oria-Digital/pulls?state=closed&sort=updated&direction=desc&per_page=100' --jq '.[] | select(.merged_at) | select(.head.ref | startswith("claude/robo-")) | "\(.number) \(.merged_at) \(.title)"'
 ```
 
-Erro em qualquer uma → pare e notifique. Para cada reserva `#R` de raia não viva: algum PR
+Sem `RESERVAS-OK`, ou erro do `gh` → pare e notifique. Os 100 PRs fechados mais recentes cobrem
+folgado um dia de três raias; uma reserva cujo PR saiu dessa janela fica aberta, nunca fechada
+por engano. Para cada reserva `#R` de raia não viva: algum PR
 fundido tem `#R` no título, como palavra inteira (`#R` seguido de espaço ou fim, nunca `#R0`)?
 - Sim → comente `[robô] integrada no PR #<N>` e feche a issue
   (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<R> -f state=closed`).
@@ -107,7 +114,12 @@ arquivos compartilhados, `/turno` passo 2). Quem os escreve é você.
    novo com `head.ref` começando por `claude/robo-integrador-` (sem nenhum: tudo desde o PR #322,
    que montou o robô). Os PRs a consolidar são os de raia fundidos **depois** dele que ainda não
    aparecem no `ESTADO.md` da sua branch (`grep -F "#<N>" ESTADO.md`).
-   - Nenhum → pule para o passo 5. Sem consolidação não há PR do integrador.
+   - Nenhum PR novo, **mas a sua branch tem commits que não estão na main e não há PR aberto
+     dela** (um integrador anterior consolidou e parou às 05:00 antes de abrir o PR) → vá
+     direto ao passo 4. Sem isso, a consolidação ficava presa na branch para sempre, e o
+     `ESTADO.md` e o plano da main — de onde o Plan das três raias escolhe o item —
+     envelheciam calados (revisor, ciclo 1 das raias).
+   - Nenhum PR novo e nada pendente na branch → pule para o passo 5.
 2. **As fontes, sem reler nada inteiro.** Para cada PR `#N`: o corpo
    (`gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> --jq .body`) e o resumo que a raia gravou
    no quadro dela, lido do próprio merge (`merge_commit_sha` do PR):
@@ -138,6 +150,8 @@ Siga `.claude/commands/fechamento-do-dia.md` com estas diferenças:
 
 **Salvar e sair do integrador:** `TaskStop` do laço; árvore limpa (commit + push, ou descarte);
 `bash .claude/robo/checkpoint.sh <branch> uma`; remoto igual ao HEAD (`/turno` passo 4.2.5).
+Parou na parada dura com consolidação sem PR, ou com o PR sem revisão concluída? Diga isso na
+notificação do passo 6: "integrador parou às 05:00 — consolidação de #a #b sem PR".
 
 ## 5. Merge dos PRs prontos
 
@@ -160,10 +174,18 @@ git fetch -q origin main && git grep -q '^Merge automático: LIGADO$' origin/mai
    muda, e o CI e a revisão precisam rodar de novo; se não der tempo até 05:00, eles ficam para
    o dono ou para amanhã.
 
-**Sem `ligado`** — nenhum merge. Mande **uma única** `PushNotification` com os PRs abertos cujo
-head atual tem CI verde e nenhuma issue de bloqueio da raia. Ex.: "Oria integrador: prontos
-para o seu merge: #341 (raia 2), #350 (integrador). Atualizados com a main hoje: #341." Sem PR
-pronto e sem nada pulado por erro → não notifique.
+**Sem `ligado`** — nenhum merge. Um PR que você atualizou no passo 1 tem um head que **ninguém
+revisou**: o "verde e revisado (ACHADOS: 0)" da raia era de outro SHA, e o merge da main pode ter
+trazido conflito resolvido por você. Se der tempo até 05:00, despache os dois revisores Opus
+(`/fechamento-do-dia` passo 2.2) sobre o head novo de cada um. Depois, **uma única**
+`PushNotification`, em duas listas:
+- **prontos**: CI verde no head atual, nenhuma issue de bloqueio da raia, e o head atual revisado
+  com `ACHADOS: 0` (pela raia, se você não o mudou; por você, se mudou);
+- **atualizados e não revisados**: os que você mudou e não conseguiu revisar a tempo. Não são
+  "prontos": o dono decide se espera o próximo fechamento da raia.
+
+Ex.: "Oria integrador: prontos: #350 (integrador). Atualizados com a main, head não revisado:
+#341 (raia 2)." Sem nada nas duas listas e nada pulado por erro → não notifique.
 
 ## 6. Fim
 
