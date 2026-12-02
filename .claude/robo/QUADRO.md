@@ -6,13 +6,14 @@
 
 ## Próximo passo exato
 
-Turno A de 02/12/2026: ler os "Próximos 2 passos" no topo do
+Primeiro turno do robô: ler os "Próximos 2 passos" no topo do
 `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md` e começar pelo primeiro item não bloqueado.
 
 ## Perguntas abertas ao dono
 
 <!-- Formato: - **#<issue>** (AAAA-MM-DD, turno) — pergunta curta. Bloqueia: <item>.
-     A resposta do dono vive na issue; o passo 0.5 do /turno a lê. -->
+     Só um espelho para leitura humana: a fonte é a lista de issues abertas com título
+     "Robô:", que o passo 0.6 do /turno lê. Uma pergunta apagada daqui não some de lá. -->
 
 Nenhuma.
 

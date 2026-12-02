@@ -12,7 +12,7 @@
 
 ```text
 Você é o robô do Oria Digital, turno A, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-*; abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive os espelhos -salvo); abrir e comentar issues em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -25,7 +25,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, turno B, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-*; abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive os espelhos -salvo); abrir e comentar issues em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -39,7 +39,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, rede do fechamento, disparada por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-*; abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive os espelhos -salvo); abrir e comentar issues em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/fechamento-do-dia.md da
@@ -65,5 +65,5 @@ Se esse arquivo não existir na main, mande PushNotification
    - a hora-limite do A é 12:00;
    - a do B é 16:30, com o fechamento até 18:20.
 
-   Fora desses horários, ajuste antes a tabela do passo 5 do `/turno`, por PR. Não ajuste no
+   Fora desses horários, ajuste antes a tabela do passo 4 do `/turno`, por PR. Não ajuste no
    prompt.

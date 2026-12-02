@@ -6,17 +6,19 @@ toca:
   - .claude/commands/fechamento-do-dia.md
   - .claude/robo/checkpoint.sh
   - .claude/robo/QUADRO.md
+  - .claude/robo/PROMPTS-DAS-TAREFAS.md
 ---
 
-# O robô em turnos: dois turnos por dia, checkpoint de 10 min, merge só com zero achados
+# O robô em turnos: dois turnos por dia, foto a cada 10 min, merge só com zero achados
 
 Montado em 02/12/2026, a pedido do dono: executar as fases do plano sem ninguém na frente do
 computador. O dono só entra para responder pergunta ou para fazer o que é de produção.
 
 ## Decisões do dono (02/12/2026, na conversa)
 
-- **Uma conta só: a pessoal.** As tarefas agendadas e o GitHub ficam nela. Não há rodízio
-  entre contas.
+- **A conta pessoal roda as tarefas agendadas.** O dono vai criar tarefas também em outras
+  contas, com os prompts de `.claude/robo/PROMPTS-DAS-TAREFAS.md`. Elas precisam de horários
+  que não se sobreponham, porque a branch do robô é uma só.
 - **Todos os dias, inclusive fim de semana:**
 
   | Hora (São Paulo) | O que roda |
@@ -32,6 +34,8 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   é **zero achados de qualquer severidade**. É mais duro que o `/autopilot`, que aceita
   MÉDIO/BAIXO nomeados no PR.
 - **Commit de tudo a cada 10 minutos**, em todos os turnos.
+- **Issues:** o robô pode abrir e comentar issues neste repositório para perguntar.
+- **Permissões:** o dono autorizou a allowlist de `.claude/settings.json`.
 
 ## Por que cada número
 
@@ -41,47 +45,65 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   - turno B: 150 min, depois o fechamento;
   - um turno de 5h tem 300 min.
 
-  O checkpoint de 10 min limita a perda, se o limite cortar mesmo assim.
+  A foto de 10 min limita a perda, se o limite cortar mesmo assim.
 - **O fechamento fica dentro do turno B**, e não numa janela própria às 18:40. Uma terceira
   janela de 5h por dia gasta o limite semanal que o dono quer preservar. A tarefa das 18:40 só
-  age se a branch do robô não foi integrada **e** o QUADRO dela não registra "dia sem merge" de
-  hoje. Na 2ª versão, um dia sem merge fazia a rede refazer até 3 ciclos de revisão (revisor,
-  ciclo 2).
-- **O PR só abre no fechamento.** O `suites.yml` roda em `pull_request` e em push na `main`.
-  Antes do PR, os ~25 pushes de checkpoint por turno custam zero check. Com o PR aberto, cada
-  push dispararia 8 checks e cancelaria o anterior.
-- **Os checkpoints são fundidos no commit da fatia** (`reset --soft` e `--force-with-lease`,
-  só na branch do robô, antes do PR). Assim, "commit a cada 10 min" e a regra 6 ("uma fatia por
-  commit") convivem na main. O merge é `merge`, não `squash`, para preservar as fatias.
-- **A pergunta não bloqueia, e a resposta vive numa issue.** O robô notifica e segue para o
-  próximo item. Um turno parado esperando resposta queima a janela sem trabalho nenhum. A
-  resposta fica numa issue, e não na branch, porque cada turno é uma sessão nova. Na 1ª versão,
-  "responda nesta sessão" punha a sessão do turno A a commitar na branch enquanto o turno B
-  rodava. O revisor mostrou que a fusão de A apagaria os commits de B. O dono autorizou o
-  robô a abrir e comentar issues neste repositório (02/12/2026, na conversa). Ele pediu que
-  cada pergunta traga contexto, alternativas, uma recomendação e resposta livre, e não um menu
-  de seleção. O formato está no passo 4 do `/turno`. **O GitHub não notifica o dono:** o robô
-  age com o login dele, e ninguém é avisado das próprias ações. O aviso vem pelo app do
-  Claude.
-- **Uma branch, uma sessão.** O orçamento em minutos é disciplina do próprio Sonnet e não
-  impede o turno A de seguir vivo às 12:50. Por isso há travas duras:
-  - hora-limite: A às 12:00, B às 16:30;
-  - o turno que encontra commit de menos de 15 min na branch para;
-  - o fechamento do B termina até 18:20;
-  - a fusão usa lease explícito com o SHA que o próprio turno empurrou.
+  age em três condições juntas:
+  - a branch do robô não foi integrada;
+  - o QUADRO não registra "dia sem merge" de hoje;
+  - o batimento tem 15 min ou mais.
+- **Os "commits a cada 10 min" são FOTOS num espelho, não commits na branch de trabalho.** A foto
+  é um commit feito num índice temporário, com o HEAD como pai. Ela vai por force-push para
+  `<branch>-salvo`, que guarda só a última. As três primeiras versões commitavam
+  `wip(checkpoint)` na própria branch e depois fundiam esses commits na fatia, com reset e
+  force-push. Três ciclos de revisão independente acharam 11, 10 e 6 defeitos, quase todos
+  nesse mecanismo:
+  - wip enterrado por um commit normal, e o fechamento nunca chegava a zero;
+  - lease velho que virava alarme falso a cada hora-limite;
+  - descarte que apagava as perguntas do QUADRO;
+  - checkpoint commitando marcadores de conflito no meio de merge.
 
-  Push ou lease recusado significa outra sessão na branch. O robô para e notifica, porque
-  fetch + novo lease apagaria o trabalho dela.
+  Pela regra "três correções falhas param a linha e questionam a arquitetura", o mecanismo
+  saiu inteiro. Na branch de trabalho só entram commits de fatia, com push simples. Não há
+  fusão nem force-push ali, e nenhum wip chega à main.
+- **A foto também é o batimento.** Ela sai a cada volta, mesmo com a árvore igual. Foto com
+  menos de 15 min = há sessão viva na branch, e o turno que chega para e notifica. O pai da foto
+  diz se ela ainda vale:
+  - pai igual à ponta, com árvore diferente → o turno anterior foi cortado, e a foto é
+    restaurada;
+  - pai diferente → a foto é velha e já está coberta por commits.
+- **O PR só abre no fechamento.** O `suites.yml` roda em `pull_request` e em push na `main`.
+  As fotos vão para o espelho, que nunca tem PR, e custam zero check. O PR que ficar aberto é
+  fechado pelo caminho "sem merge" ou pelo turno A do dia seguinte, para que os pushes do dia
+  não disparem os 8 checks. O merge é `merge`, não `squash`, para preservar as fatias.
+- **A pergunta não bloqueia, e mora no GitHub.** O robô notifica e segue para o próximo item. Um
+  turno parado esperando resposta queima a janela sem trabalho nenhum. A fonte das perguntas
+  abertas é a lista de issues com título `Robô:`, e não o QUADRO: um descarte de fatia não pode
+  apagar uma pergunta.
+  - Cada pergunta traz contexto, alternativas, recomendação e o item que bloqueia. A resposta é
+    livre, como o dono pediu: comentar, combinar ou propor outra alternativa, não só selecionar.
+  - O turno lê o corpo e a conversa inteira, em ordem. Na 2ª versão ele lia só os comentários
+    do dono, e "a segunda" chegava sem a pergunta a que se referia.
+  - **O GitHub não notifica o dono:** o robô age com o login dele, e ninguém é avisado das
+    próprias ações. O aviso vem pelo app do Claude.
 - **O dono e o robô usam o mesmo login no GitHub.** O que os separa é o prefixo `[robô]` nos
   comentários do robô. Sem ele, a recomendação do próprio robô virava "resposta do dono"
   (revisor, ciclo 2).
+- **Uma branch, uma sessão.** O orçamento em minutos é disciplina do próprio Sonnet. Por isso
+  há travas duras:
+  - hora-limite: A às 12:00, B às 16:30;
+  - o batimento de 15 min;
+  - o fechamento não começa revisão depois das 17:50 e para às 18:20.
+
+  Push recusado na branch de trabalho significa outra sessão nela. O robô para e notifica, sem
+  fetch e sem merge.
 - **Listar branches por `git/matching-refs`, não por `branches?per_page=100`.** O repositório
   tinha 134 branches em 02/12/2026, e a do robô podia cair na página 2.
 - **PR do robô fundido à mão: use o método `merge`, ou apague a branch.** Squash deixa
   `ahead_by` > 0. O `/turno` também reconhece pelo PR fundido com a mesma ponta.
-- **O fechamento não tem checkpoint.** É a única exceção aos 10 min. Com o PR aberto, cada
-  push dispara os 8 checks e põe no PR conteúdo não revisado. Por isso o merge vai com
-  `sha=<revisado>`. Cada correção do fechamento já é um commit de fatia.
+- **O merge vai com `sha=<revisado>`, numa chamada só.** Se o head do PR mudar depois da
+  conferência, o GitHub recusa com 409. Em chamadas separadas, o shell perdia o `$rev` e mandava
+  `sha` vazio.
 - **Zero achados tem que ser do revisor, não do executor.** O `revisar.md` deixa o chamador
   filtrar achados. Por isso, no fechamento:
   - quem descarta um achado é um terceiro revisor Opus;
@@ -102,6 +124,11 @@ Esses itens vão para a "Fila do dono" do QUADRO.
 - **O push para `claude/robo-*` pode ser recusado pelo proxy git da nuvem**, que conhece a
   branch fixada pelo harness. Isso não foi verificado. O passo 0.2 do `/turno` prova o push
   antes de trabalhar e para se ele for recusado.
+- **O modo de permissão da sessão agendada não foi verificado.** A allowlist não cobre `sed`,
+  `awk`, `cat`, `test` e `echo`, que os passos usam. O classificador do auto mode recusou que o
+  agente os incluísse, mesmo com a autorização do dono (02/12/2026); quem inclui é o dono. Se
+  a sessão agendada rodar em modo com pedido de permissão, o turno para no primeiro deles até
+  a janela acabar.
 - **Clone raso.** A integração de uma branch se pergunta ao GitHub (`compare`, `ahead_by`),
   nunca ao `merge-base` local. Num clone de profundidade 50, uma branch integrada há 60 commits
   aparecia como não integrada (reproduzido pelo revisor).
