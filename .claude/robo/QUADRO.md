@@ -7,10 +7,12 @@
 
 ## Merge
 
-Merge automático: DESLIGADO
+Merge automático: LIGADO
 
-<!-- Primeiros dias supervisionados (decisão do dono, 02/12/2026): o fechamento para no PR verde e
-     o dono faz o merge. Para ligar, troque a linha acima por exatamente
+<!-- LIGADO por decisão do dono em 02/12/2026, na sessão que montou as três raias (PR #323): o
+     fechamento funde sozinho com CI verde e zero achados dos revisores, e o integrador funde um
+     PR por vez no SHA atual. Antes disso, primeiros dias supervisionados: o fechamento parava no
+     PR verde e o dono fazia o merge. Para ligar, troque a linha acima por exatamente
      "Merge automático: LIGADO" — é o que o passo 5.3 do /fechamento-do-dia e o passo 5 do
      /integrador conferem, lendo a linha DA MAIN: a troca vale depois que entra na main. -->
 

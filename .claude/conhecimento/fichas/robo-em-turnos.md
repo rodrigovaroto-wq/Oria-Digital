@@ -62,6 +62,11 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   chave é a linha `Merge automático: DESLIGADO|LIGADO` do QUADRO. O dono liga depois de um ou
   dois dias limpos. Este PR de montagem entrou na main com os achados médios e baixos do
   último ciclo listados nele, por exceção do dono ao critério de zero achados.
+- **Merge automático LIGADO desde 02/12/2026** (decisão do dono, depois do merge do PR #323 das
+  três raias, que entrou com 1 ALTO e 4 MÉDIO conhecidos no fluxo "desfazer item" da reserva,
+  listados no PR). Com a chave ligada, o fechamento de cada raia funde sozinho com CI verde e
+  zero achados, e o integrador funde um PR por vez. Os achados abertos do #323 só disparam
+  quando o dono manda desfazer ou parar um item já começado.
 - **Issues:** o robô pode abrir e comentar issues neste repositório para perguntar.
 - **Allowlist de `.claude/settings.json`:** autorizada pelo dono. Ela é **ampla de propósito**:
   `Bash(node:*)` e `Bash(git:*)` liberam qualquer coisa que esses dois executem, inclusive
