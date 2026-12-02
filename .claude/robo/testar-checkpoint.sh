@@ -29,7 +29,11 @@ cat > "$base/bin/gh" <<'DUBLE'
 url="$2"; filtro="$4"
 case "$url" in
   *matching-refs*) git ls-remote "$REMOTO" 'refs/heads/claude/robo-*' | awk '{printf "%s{\"ref\":\"%s\"}", (NR>1?",":"["), $2} END{if(NR==0)printf "["; print "]"}' | jq -r "$filtro" ;;
-  *issues*) jq -r "$filtro" < "$GH_ISSUES" ;;
+  *issues*)
+    # Paginação de verdade: GH_POR_PAGINA itens por página (padrão 100), como o GitHub.
+    pg="$(printf '%s' "$url" | grep -oE '[?&]page=[0-9]+' | grep -oE '[0-9]+$' || echo 1)"
+    k="${GH_POR_PAGINA:-100}"
+    jq "if type == \"array\" then .[($pg-1)*$k : $pg*$k] else . end" < "$GH_ISSUES" | jq -r "${filtro:-.}" ;;
   *) echo "dublê: url inesperada $url" >&2; exit 1 ;;
 esac
 DUBLE
@@ -169,17 +173,25 @@ jq -n \
 - `ESTADO.md`')" \
   --arg b12 "$(corpo Z '- `portal/src/app/page.tsx`')" \
   --arg b15 "Sem a seção de arquivos." \
+  --arg b16 "$(corpo P '- `./N8N/lib`')" \
+  --arg b17 "$(corpo Q '- `N8N/lib/b.mjs`')" \
   '[{number:10,title:"Robô: trabalho — X [raia 1]",body:$b10},
     {number:11,title:"Robô: trabalho — Y [raia 2]",body:$b11},
     {number:12,title:"Robô: trabalho — Z [raia 2]",body:$b12},
     {number:13,title:"Robô: bloqueio — algo [raia 1]",body:"- `N8N/lib/a.mjs`"},
     {number:14,title:"Robô: trabalho — PR [raia 3]",body:$b12,pull_request:{}},
-    {number:15,title:"Robô: trabalho — W [raia 3]",body:$b15}]' > "$GH_ISSUES"
+    {number:15,title:"Robô: trabalho — W [raia 3]",body:$b15},
+    {number:16,title:"Robô: trabalho — P [raia 1]",body:$b16},
+    {number:17,title:"Robô: trabalho — Q [raia 3]",body:$b17}]' > "$GH_ISSUES"
 novo_remoto
+(cd "$base/c0" && mkdir -p N8N/lib && echo z > N8N/lib/z.mjs && git add -A && git commit -qm lib && git push -q origin main 2>/dev/null)
 clone f2 "$R2"; cd "$base/f2"
+s="$(cp_ raia3 colisao 17)"; confere "pasta sem / e com ./ (#16 ./N8N/lib) colide com arquivo dentro dela" tem "$s" "COLIDE #16"
 s="$(cp_ raia2 colisao 11)"; confere "reserva disjunta → COLISAO-OK 0" tem "$s" "COLISAO-OK 0"
 s="$(cp_ raia2 colisao 12)"; confere "pasta reservada antes pela raia 1 → COLIDE #10" tem "$s" "COLIDE #10"
 confere "e só ela (a #11 é da mesma raia)" tem "$s" "COLISAO-OK 1"
+s="$(GH_POR_PAGINA=2 bash "$script" raia2 colisao 12 2>&1)"
+confere "reserva mais antiga na 2ª página da API ainda colide" tem "$s" "COLIDE #10"
 s="$(cp_ raia3 colisao 15)"; confere "reserva sem lista colide com todas as mais antigas" tem "$s" "COLISAO-OK 3"
 s="$(cp_ raia2 colisao 15)"; rc=$?; confere "reserva de outra raia → PAROU 2" test "$rc" = 2
 s="$(cp_ raia2 colisao 14)"; rc=$?; confere "PR com título de reserva não é reserva → PAROU 7" test "$rc" = 7
