@@ -295,7 +295,12 @@ case "$modo" in
     fora=0
     while IFS= read -r f; do
       [ -n "$f" ] || continue
-      compartilhado "$f" && continue
+      # Dos compartilhados, só o grafo é isento aqui: ele é derivado e se regera. ESTADO.md, o
+      # plano e o HANDOFF.md não contam na RESERVA (colisao), mas as raias não os editam — quem os
+      # escreve é o integrador. Sem esta acusação, o estado-e-handoff (que por definição edita os
+      # dois) passava com FORA-OK 0 (revisor, ciclo 1 das raias).
+      [ "$f" = .claude/conhecimento/grafo.jsonl ] && continue
+      compartilhado "$f" && { echo "FORA $f"; fora=$((fora + 1)); continue; }   # nem reservado vale
       [ "$f" = "$quadro" ] && continue
       # A "Fila do dono" mora só no quadro da raia 1, e as raias 2 e 3 escrevem nela.
       [ "$f" = .claude/robo/QUADRO.md ] && continue

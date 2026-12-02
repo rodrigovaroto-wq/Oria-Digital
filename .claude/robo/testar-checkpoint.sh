@@ -191,7 +191,8 @@ git fetch -q origin main
 s="$(cp_ "$R2" fora)"
 confere "fora acusa o arquivo de outra reserva" tem "$s" "FORA portal/src/x.ts"
 confere "fora acusa caminho com espaço, não rastreado" tem "$s" "FORA Business Plan/novo arquivo.md"
-confere "compartilhados e quadros não contam" tem "$s" "FORA-OK 2"
+confere "raia que edita ESTADO.md é acusada (quem o escreve é o integrador)" tem "$s" "FORA ESTADO.md"
+confere "quadros não contam" tem "$s" "FORA-OK 3"
 clone f1 "$R1"; cd "$base/f1"; mkdir -p portal/src/a "Business Plan"
 echo x > portal/src/a/b.ts; echo x > "Business Plan/x y.md"; git fetch -q origin main
 s="$(cp_ "$R1" fora)"; confere "dentro das pastas e arquivos reservados → FORA-OK 0" tem "$s" "FORA-OK 0"
