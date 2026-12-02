@@ -140,9 +140,12 @@ sobrepoe() {
   return 1
 }
 
-# As reservas abertas de TODAS as raias, uma linha por caminho: "<issue>\t<marca>\t<caminho>".
-# Uma reserva sem caminho nenhum sai com o caminho vazio — ela existe, e "não li a lista" não
-# pode virar "a lista não pede nada".
+# As reservas abertas de TODAS as raias, uma linha por caminho: "<issue>\t<marca>\t<caminho>\t<título>".
+# Sem caminho (reserva sem lista, ou glob) o campo é "<sem-lista>", nunca vazio: tab é espaço para
+# o `read`, e dois tabs seguidos colapsavam, deslocando o título para o lugar do caminho.
+SEM='<sem-lista>'
+# Uma reserva sem caminho nenhum sai com "<sem-lista>" — ela existe, e "não li a lista" não pode
+# virar "a lista não pede nada".
 reservas_abertas() {
   local linhas pagina p n t b titulo corpo m caminhos c
   # Paginado de verdade: o endpoint conta PRs junto e vem do mais novo ao mais antigo, então com
@@ -162,15 +165,16 @@ reservas_abertas() {
     m="$(printf '%s' "$titulo" | grep -oE '\[(raia [123]|integrador)\]$' || true)"
     [ -n "$m" ] || m='[sem raia]'
     caminhos="$(printf '%s\n' "$corpo" | tr -d '\r' | awk '/^## /{dentro=($0 ~ /^## Arquivos/); next} dentro && /^- `[^`]+`/ { sub(/^- `/, ""); sub(/`.*$/, ""); print }')"
-    if [ -z "$caminhos" ]; then printf '%s\t%s\t\n' "$n" "$m"; continue; fi
+    titulo="$(printf '%s' "$titulo" | tr '\t\n' '  ')"
+    if [ -z "$caminhos" ]; then printf '%s\t%s\t%s\t%s\n' "$n" "$m" "$SEM" "$titulo"; continue; fi
     printf '%s\n' "$caminhos" | while IFS= read -r c; do
       # Forma do caminho (revisor, ciclo 1: `N8N/lib` contra `N8N/lib/a.mjs` dava COLISAO-OK 0):
       # `./` sai; pasta que existe na main sem `/` no fim ganha o `/`; glob não é comparável e
-      # vira caminho vazio — colide com tudo e não cobre nada no fora.
+      # vira "<sem-lista>" — colide com tudo e não cobre nada no fora.
       while [ "${c#./}" != "$c" ]; do c="${c#./}"; done
-      case "$c" in *'*'*|*'?'*|*'['*) c="" ;; esac
-      if [ -n "$c" ] && [ "${c%/}" = "$c" ] && [ "$(git cat-file -t "origin/main:$c" 2>/dev/null)" = tree ]; then c="$c/"; fi
-      printf '%s\t%s\t%s\n' "$n" "$m" "$c"
+      case "$c" in *'*'*|*'?'*|*'['*) c="$SEM" ;; esac
+      if [ "$c" != "$SEM" ] && [ "${c%/}" = "$c" ] && [ "$(git cat-file -t "origin/main:$c" 2>/dev/null)" = tree ]; then c="$c/"; fi
+      printf '%s\t%s\t%s\t%s\n' "$n" "$m" "$c" "$titulo"
     done
   done <<< "$linhas"
 }
@@ -321,7 +325,7 @@ case "$modo" in
                 && git -c core.quotePath=false ls-files --others --exclude-standard; } )" \
       || parou "git diff da branch falhou" 7
     todas="$(reservas_abertas)" || exit 7
-    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "" { print $3 }')"
+    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>" { print $3 }')"
     fora=0
     while IFS= read -r f; do
       [ -n "$f" ] || continue
@@ -344,9 +348,10 @@ case "$modo" in
     ;;
   reservas)
     # As reservas abertas de TODAS as raias, paginadas, para o Plan e o integrador: uma linha por
-    # caminho, "#<issue> <marca> <caminho>" (caminho vazio = reserva sem lista, colide com tudo).
+    # um cabeçalho "#<issue> <título>" e os caminhos embaixo ("(sem lista de arquivos)" colide com tudo).
     todas="$(reservas_abertas)" || exit 7
-    printf '%s\n' "$todas" | awk -F'\t' 'NF { printf "#%s %s %s\n", $1, $2, ($3 == "" ? "(sem lista de arquivos)" : $3) }'
+    printf '%s\n' "$todas" | awk -F'\t' 'NF && !visto[$1]++ { printf "#%s %s\n", $1, $4 }
+      NF { printf "    %s\n", ($3 == "<sem-lista>" ? "(sem lista de arquivos)" : $3) }'
     echo "RESERVAS-OK $(printf '%s\n' "$todas" | awk -F'\t' 'NF { print $1 }' | sort -u | grep -c . || true)"
     ;;
   colisao)
@@ -360,11 +365,11 @@ case "$modo" in
     # Reserva da mesma raia não colide: a raia trabalha um item de cada vez, na mesma branch.
     # Reserva sem lista de arquivos colide com tudo — não há como provar que é disjunta.
     colide=" "
-    while IFS=$'\t' read -r on om oc; do
+    while IFS=$'\t' read -r on om oc _; do
       [ -n "$on" ] || continue
       [ "$on" -lt "$n" ] && [ "$om" != "$marca" ] || continue
-      while IFS=$'\t' read -r _ _ mc; do
-        if [ -z "$oc" ] || [ -z "$mc" ]; then
+      while IFS=$'\t' read -r _ _ mc _; do
+        if [ "$oc" = "$SEM" ] || [ "$mc" = "$SEM" ]; then
           echo "COLIDE #$on $om — uma das duas reservas não tem lista de arquivos"; colide="$colide$on "; continue
         fi
         compartilhado "$oc" && continue

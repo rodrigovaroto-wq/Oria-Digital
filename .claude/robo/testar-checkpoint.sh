@@ -203,7 +203,8 @@ s="$(GH_POR_PAGINA=2 bash "$script" raia2 colisao 12 2>&1)"
 confere "reserva mais antiga na 2ª página da API ainda colide" tem "$s" "COLIDE #10"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 reservas 2>&1)"
 confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 6"
-confere "reserva sem lista aparece como tal" tem "$s" "#15 [raia 3] (sem lista de arquivos)"
+confere "reservas traz o título (o item)" tem "$s" "#12 Robô: trabalho — Z [raia 2]"
+confere "reserva sem lista aparece como tal" tem "$s" "    (sem lista de arquivos)"
 s="$(GH_FALHA=1 bash "$script" raia2 reservas 2>&1)"; rc=$?
 confere "gh falho nas reservas → exit 7, sem RESERVAS-OK" test "$rc" = 7
 s="$(cp_ raia3 colisao 15)"; confere "reserva sem lista colide com todas as mais antigas" tem "$s" "COLISAO-OK 3"
