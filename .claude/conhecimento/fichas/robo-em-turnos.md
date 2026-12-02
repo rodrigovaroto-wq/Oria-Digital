@@ -126,7 +126,9 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
     1400 min), e o "dia sem merge" usa a data do início da sessão.
   - A rede vê o batimento do B com 20 min ou mais: a última foto do B sai no "Salvar e sair",
     entre S+4h50 e S+5h. Raia 2: 20:20 → 20:40 = 20 min; raias 1 e 3: 50 min. Contra o limite
-    de 15 min, a folga mínima é de 5 min, na raia 2.
+    de 15 min, a folga é de 5 min na raia 2 se a última revisão terminar até a parada dura —
+    premissa não medida: um despacho de revisão longo empurra a foto, e a rede notifica e
+    encerra.
 
   Na 2ª versão, o B ia até 18:20 (330 min), e o fechamento caía numa 3ª janela todo dia
   (revisor, ciclo 4). A foto de 10 min limita a perda se o limite cortar mesmo assim.
@@ -219,6 +221,9 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   ela. `.claude/memory/MEMORY.md` e `Business Plan/07_decisoes/README.md` são de acréscimo: não
   se reservam e, num conflito, ficam as duas entradas. Perguntas e bloqueios se leem paginados
   (`checkpoint.sh perguntas`), como as reservas.
+- **O PR leva no título só as reservas concluídas** (comentário `[robô] concluído` na reserva).
+  Com todas as abertas no título, o merge de um dia fechava a reserva de um item pela metade, e
+  a raia perdia os arquivos dele no meio (ciclo 3 de revisão).
 - **A reserva só fecha quando a consolidação dela está na main.** Fechada no merge do PR da
   raia, com o PR do integrador ainda esperando o dono, o Plan das outras raias via o item
   pendente no plano da main e sem reserva, e o refazia.

@@ -270,7 +270,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    - a regra de `Arquitetura do Sistema/5 Prompts/03-onda-paralela.md` §1 e §2, colada.
 
    Peça:
-   - **reserva aberta da sua raia com item não terminado e SEM `Robô: bloqueio —` aberto da
+   - **reserva aberta da sua raia com item não terminado (sem o comentário `[robô] concluído`,
+     passo 1.6) e SEM `Robô: bloqueio —` aberto da
      sua raia sobre ele?** Continue nela: o mesmo item, as fatias que faltam e a lista de
      arquivos dela. Item com bloqueio aberto está bloqueado como qualquer outro: a reserva
      fica aberta (os arquivos seguem dele) e o Plan escolhe outro;
@@ -345,6 +346,10 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
 5. **Item descartado** (revertido, ou o dono mandou parar) → libere a reserva do mesmo jeito,
    com `[robô] liberada — <motivo>`. Reserva concluída **não** se fecha aqui: quem a fecha é o
    integrador, quando o PR que a contém entra na main.
+6. **Item terminado** (todas as fatias commitadas e empurradas, sem bloqueio aberto) → comente
+   na reserva `[robô] concluído — <sha do último commit do item>`. É esse comentário que diz ao
+   Plan que a reserva não é mais "item não terminado", e ao fechamento que ela entra no título
+   do PR (`/fechamento-do-dia` passo 3). Sem ele, a reserva segue como item em curso.
 
 ## 2. Executar
 
@@ -367,10 +372,15 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
        `[robô] tocou de novo: <linhas FORA>` em vez de abrir outra. Senão, abra a pergunta
        `Robô: bloqueio — <item> tocou arquivo fora da reserva <marca>` (passo 3), com as linhas
        `FORA` e as alternativas: ampliar a reserva (se o arquivo não estiver reservado por
-       outra raia), refazer a fatia sem ele, ou o dono decidir. **Ampliar** = editar a seção
-       "Arquivos" do corpo da reserva e rodar `bash .claude/robo/checkpoint.sh <sel> colisao <n>
-       todas`: o caminho novo se compara também com as reservas mais novas. `COLISAO-OK 0` ou
-       nada feito.
+       outra raia), refazer a fatia sem ele, ou o dono decidir. **Ampliar**, se o dono
+       escolher: guarde o corpo atual
+       (`gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<n> --jq .body > /tmp/robo-reserva-antes.md`),
+       edite a seção "Arquivos" e rode `bash .claude/robo/checkpoint.sh <sel> colisao <n> todas`
+       (o caminho novo se compara também com as reservas mais novas). `COLISAO-OK 0` → feito.
+       Qualquer outra saída → **devolva o corpo guardado**
+       (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@/tmp/robo-reserva-antes.md`)
+       e comente o COLIDE no bloqueio, que segue aberto. Corpo ampliado e não devolvido deixava o
+       `fora` aceitar um arquivo de outra raia, calado (revisor, ciclo 3 das raias).
     2. Guarde a fatia fora do espelho e tire-a da árvore. Sem isso, o próximo turno a
        restauraria e abriria o mesmo bloqueio todo dia:
 

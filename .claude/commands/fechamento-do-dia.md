@@ -42,7 +42,10 @@ laço até R+2h55.
 - O `send_later` do CI nunca é marcado para depois da parada dura.
 - A rede vê o batimento do B com 20 minutos ou mais: a última foto do B é a `uma` do "Salvar e
   sair", entre a parada dura e o fim da janela (S+4h50 a S+5h). Raia 2: 20:20 → 20:40 = 20 min;
-  raias 1 e 3: 50 min. O limite do batimento é 15 min: a folga mínima é de 5 min, na raia 2.
+  raias 1 e 3: 50 min. O limite do batimento é 15 min: a folga é de 5 min na raia 2 **se** a
+  última revisão terminar até a parada dura. A parada só é conferida entre passos; um despacho
+  de revisão de 60 min começado em S+4h10 empurra a foto para depois de S+5h, e a rede da raia 2
+  lê "batimento vivo", notifica e encerra. Não medido: a calibração da 1ª semana mostra.
   A última foto sai no "Salvar e sair", entre a parada dura e o fim da janela.
 - O caminho "sem merge" **sempre fecha o PR**. O turno A de amanhã também fecha um PR
   esquecido. Assim, PR aberto nunca atravessa a noite.
@@ -181,10 +184,14 @@ e recusado é a regra 3. Use o template, a trilha, as fatias, medido × suposto 
 à mão. Cole a saída literal dos revisores do ciclo zero, com o SHA de `/tmp/robo-revisado`. O
 corpo do PR vai num arquivo em `/tmp`.
 
-**O título traz a raia e as reservas que o PR cobre**: as issues abertas `Robô: trabalho —` da
-sua raia (passo 1.1 do `/turno`). Ex.: `robô raia 2 — 2026-12-03 — reservas #341 #345`. É pelo
-`#<n>` no título que o integrador fecha a reserva quando o PR entra na main. Depois de abrir,
-comente em cada reserva `[robô] no PR #<N>`.
+**O título traz a raia e só as reservas CONCLUÍDAS nesta branch**: as da sua raia com o
+comentário `[robô] concluído` (`/turno` passo 2). Ex.: `robô raia 2 — 2026-12-03 — reservas
+#341 #345`. É pelo `#<n>` no título que o integrador fecha a reserva, e ele não distingue item
+pela metade: reserva de item que continua amanhã, ou bloqueado, **não** entra no título — se
+entrasse, fecharia com o merge, e a raia perderia os arquivos do item no meio dele (o `fora`
+acusaria o próprio arquivo, e outra raia poderia reservá-lo; revisor, ciclo 3 das raias). Os
+itens em curso vão no corpo do PR, em "Em curso". Depois de abrir, comente em cada reserva do
+título `[robô] no PR #<N>`. Sem reserva concluída, o título diz `sem reserva concluída`.
 
 Se já existir PR aberto para a branch, só atualize a descrição e o título
 (`gh api -X PATCH .../pulls/<N>`). Um PR fechado de um dia sem merge não se reabre: abra um novo.
