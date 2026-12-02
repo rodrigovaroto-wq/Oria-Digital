@@ -1,13 +1,18 @@
 ---
-description: "Fechamento do dia do robô: revisão independente com zero achados, PR, CI verde e merge autorizado pelo dono"
+description: "Fechamento do dia do robô: atualiza com a main, revisão independente com zero achados, PR, CI verde e merge autorizado pelo dono"
+argument-hint: "1 | 2 | 3 (vazio = 1)"
 disable-model-invocation: true
 ---
 
-<!-- Roda no fim do turno B, na mesma sessão, e na rede das 18:40. A autorização de merge e as
-condições dela estão na ficha `robo-em-turnos`, com a data e as palavras do dono. -->
+<!-- Roda no fim do turno B, na mesma sessão, e na rede de cada raia. A autorização de merge e
+as condições dela estão na ficha `robo-em-turnos`, com a data e as palavras do dono. -->
+
+Raia: **$ARGUMENTS** (vazio = raia 1: a rede da conta pessoal chama este arquivo sem argumento, e
+o prompt dela não muda).
 
 As regras do topo de `.claude/commands/turno.md` valem aqui, inclusive a 3 (push recusado) e o
-"Salvar e sair" (passo 4.2 de lá).
+"Salvar e sair" (passo 4.2 de lá). A tabela "Raia e horários" de lá diz o `<sel>`, o `<quadro>`,
+a `<marca>` e o padrão da branch da sua raia; use os da linha da sua raia em todo comando daqui.
 
 O checkpoint fica **ligado** durante o fechamento. A foto vai para o espelho, que não tem PR e
 não dispara CI, e a data dela é o batimento que impede duas sessões de fecharem o mesmo dia.
@@ -15,17 +20,28 @@ Sempre que a tarefa dele terminar, siga o passo 0.5 do `/turno`.
 
 ## Relógio — quem fecha, e até quando
 
-| Quem | Último ciclo de revisão começa até | Parada dura | Na parada dura |
-|---|---|---|---|
-| Turno B | 17:00 | 17:40 | "Salvar e sair". **Não feche o PR**: a rede assume |
-| Rede das 18:40 | 20:45 | 21:30 | Caminho "sem merge" (passo 5) |
+Derivam do início de cada sessão. Turno B (início S): último ciclo de revisão em S+4h10, parada
+dura em S+4h50, laço até S+4h55. Rede (início R): último ciclo em R+2h05, parada dura em R+2h50,
+laço até R+2h55.
+
+| Raia | Turno B | Último ciclo (B) | Parada dura (B) | Laço (B) | Rede | Último ciclo (rede) | Parada dura (rede) | Laço (rede) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 12:50 | 17:00 | 17:40 | 17:45 | 18:40 | 20:45 | 21:30 | 21:35 |
+| 2 | 15:20 | 19:30 | 20:10 | 20:15 | 20:40 | 22:45 | 23:30 | 23:35 |
+| 3 | 10:20 | 14:30 | 15:10 | 15:15 | 16:10 | 18:15 | 19:00 | 19:05 |
+
+| Quem | Na parada dura |
+|---|---|
+| Turno B | "Salvar e sair". **Não feche o PR**: a rede assume |
+| Rede | Caminho "sem merge" (passo 5) |
 
 - **A hora vem do script**, nunca de `date` puro, porque a máquina está em UTC:
   `bash .claude/robo/checkpoint.sh - hora <HH:MM>` responde `PASSOU` ou `FALTAM n min`.
-- A janela do turno B termina às 17:50. A parada das 17:40 deixa 10 minutos para salvar.
+- A janela do turno B termina em S+5h (raia 1: 17:50). A parada dura deixa 10 minutos para
+  salvar.
 - O `send_later` do CI nunca é marcado para depois da parada dura.
-- A rede das 18:40 vê o batimento do B com 50 minutos ou mais. A última foto sai no "Salvar e
-  sair", entre 17:40 e 17:50.
+- A rede vê o batimento do B com 25 minutos ou mais (raia 1: 50 ou mais; raia 2: 20:15 → 20:40).
+  A última foto sai no "Salvar e sair", entre a parada dura e o fim da janela.
 - O caminho "sem merge" **sempre fecha o PR**. O turno A de amanhã também fecha um PR
   esquecido. Assim, PR aberto nunca atravessa a noite.
 
@@ -42,8 +58,8 @@ git push origin HEAD && test -z "$(git status --porcelain)" && echo pronto
 - Sem `pronto` → feche a fatia aberta (commit + push) ou descarte-a
   (`git reset -q --hard HEAD && git clean -fdq`). Depois, repita o bloco.
 
-**Rede das 18:40.** Faça só o que está aqui. Não rode o passo 0 do `/turno` inteiro: ele cria
-branch quando não há nenhuma.
+**Rede (raia 1: 18:40).** Faça só o que está aqui. Não rode o passo 0 do `/turno` inteiro: ele
+cria branch quando não há nenhuma.
 
 1. `date +%s > /tmp/robo-inicio` e o batimento (`/turno` passo 0.1).
    - Menos de 15 min → o turno B passou da parada dura. Notifique e encerre.
@@ -54,16 +70,48 @@ branch quando não há nenhuma.
 3. O dia já fechou sem merge? Então encerre sem notificar:
 
    ```bash
-   grep -F "dia sem merge $(date -d '3 hours ago' +%F)" .claude/robo/QUADRO.md
+   grep -F "dia sem merge $(date -d '3 hours ago' +%F)" <quadro>
    ```
 
 4. Restaure (`/turno` passo 0.4) e ligue o checkpoint (`/turno` passo 0.5).
 5. Se houve `RESTAURADO`: feche a fatia ou descarte-a, como no bloco do turno B.
 
+**Só o quadro mudou?** (turno B e rede) Uma branch que só tem commit de quadro (um turno sem
+item possível, por exemplo) não vira PR:
+
+```bash
+git -c core.quotePath=false diff --name-only origin/main...HEAD | grep -vxF -e <quadro> -e .claude/robo/QUADRO.md | grep -q . || echo so-quadro
+```
+
+`so-quadro` → nada a fechar. Faça o "Salvar e sair" e encerre sem notificar. A branch segue para
+o próximo item.
+
 **A rede nunca aproveita a revisão de outra sessão.** Ela refaz tudo a partir do passo 1, mesmo
 com PR aberto: o texto do PR não prova que a revisão rodou.
 
 ## 1. Branch pronta — toda volta começa aqui
+
+**Primeiro, atualize a branch com a main.** Outra raia pode ter entrado na main desde que esta
+branch nasceu; revisar sem isso aprovaria um diff que o merge mudaria.
+
+```bash
+git fetch -q origin main && git merge --no-edit origin/main
+```
+
+- Sem conflito → `git push` (simples; recusado → regra 3 do `/turno`) e siga para o 1.1.
+- **Conflito** (`git diff --name-only --diff-filter=U` lista os arquivos):
+  - **Derivado** (`.claude/conhecimento/grafo.jsonl`, `Supabase/conferir/conferir_chamadas.sql`,
+    os JSON de workflow em `N8N/`): **nunca à mão**. Rode os geradores na ordem de
+    `.claude/COMANDOS-CANONICOS.md` (o bloco "geradores", e `node .claude/conhecimento/indexar.mjs`
+    por último). Eles reescrevem o arquivo inteiro, marcas de conflito inclusive. Depois,
+    `git add` do regerado.
+  - **`ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md` ou a "Fila do dono" de
+    `.claude/robo/QUADRO.md`**: mantenha as duas entradas, a da main e a da branch, sem apagar
+    linha de nenhuma.
+  - **Qualquer outro arquivo** → `git merge --abort` e caminho "sem merge", com o motivo
+    "conflito com a main em <arquivo>".
+
+  Resolvido tudo: `git commit --no-edit && git push`, e siga para o 1.1.
 
 1. Árvore limpa e remoto igual ao HEAD:
 
@@ -77,6 +125,14 @@ com PR aberto: o texto do PR não prova que a revisão rodou.
 2. Rode os portões do fechamento: `sed -n '/^## 5/,/^## 6/p' .claude/commands/fechar.md`.
    Qualquer saída diferente de zero → corrija como fatia (commit + `git push`) e volte ao
    passo 1.1.
+3. **A branch ficou dentro das reservas da raia?**
+
+   ```bash
+   bash .claude/robo/checkpoint.sh <branch> fora
+   ```
+
+   `FORA-OK 0` → siga. `FORA-OK n` com n > 0 → abra `Robô: bloqueio — arquivo fora da reserva
+   <marca>` (`/turno` passo 3) com as linhas `FORA`, e siga o caminho "sem merge".
 
 ## 2. Revisão final independente — critério do dono: ZERO achados
 
@@ -99,11 +155,13 @@ com PR aberto: o texto do PR não prova que a revisão rodou.
    - Houve achado → corrija cada um como fatia (commit + `git push`) e **volte ao passo 1**,
      que roda os portões de novo.
    - No máximo 3 ciclos. Terceiro ciclo com achado → caminho "sem merge", com os achados no
-     QUADRO.
+     `<quadro>`.
 6. Guarde a saída literal dos revisores do ciclo que deu zero. Ela vai no PR.
 7. **Bloqueio aberto pelo turno.** Se existir issue aberta com título começando por
-   `Robô: bloqueio —`, siga o caminho "sem merge". Essas issues vêm do "pare e relate" do
-   `/turno`, e a decisão nelas é do dono: o fechamento não corrige por cima dele.
+   `Robô: bloqueio —` e terminando com a `<marca>` da sua raia (ou sem marca nenhuma: as de
+   antes das raias valem para todas), siga o caminho "sem merge". Essas issues vêm do "pare e
+   relate" do `/turno`, e a decisão nelas é do dono: o fechamento não corrige por cima dele. O
+   bloqueio de outra raia não para a sua.
 
 ## 3. Abrir o PR
 
@@ -112,8 +170,13 @@ e recusado é a regra 3. Use o template, a trilha, as fatias, medido × suposto 
 à mão. Cole a saída literal dos revisores do ciclo zero, com o SHA de `/tmp/robo-revisado`. O
 corpo do PR vai num arquivo em `/tmp`.
 
-Se já existir PR aberto para a branch, só atualize a descrição (`gh api -X PATCH .../pulls/<N>`).
-Um PR fechado de um dia sem merge não se reabre: abra um novo.
+**O título traz a raia e as reservas que o PR cobre**: as issues abertas `Robô: trabalho —` da
+sua raia (passo 1.1 do `/turno`). Ex.: `robô raia 2 — 2026-12-03 — reservas #341 #345`. É pelo
+`#<n>` no título que o integrador fecha a reserva quando o PR entra na main. Depois de abrir,
+comente em cada reserva `[robô] no PR #<N>`.
+
+Se já existir PR aberto para a branch, só atualize a descrição e o título
+(`gh api -X PATCH .../pulls/<N>`). Um PR fechado de um dia sem merge não se reabre: abra um novo.
 
 ## 4. CI
 
@@ -132,8 +195,8 @@ Três diferenças:
 - Correção de CI é fatia: commit + `git push`. Ela muda o SHA, então **volte ao passo 1**. A
   revisão e os portões valem só para o SHA em que rodaram.
 
-**Despertou e `/tmp/robo-revisado` não existe** (o container foi trocado)? Siga o bloco **"Rede
-das 18:40"** do passo 0, mesmo sendo o turno B, **pulando o item 1 (batimento)**. A foto mais
+**Despertou e `/tmp/robo-revisado` não existe** (o container foi trocado)? Siga o bloco **"Rede"**
+do passo 0, mesmo sendo o turno B, **pulando o item 1 (batimento)**. A foto mais
 recente é do seu próprio laço, que morreu com o container. O bloco do turno B supõe que você já está na
 branch do robô, mas um container novo começa na branch do harness. Ali, a revisão de
 `origin/main...HEAD` sairia vazia e daria um falso `ACHADOS: 0`.
@@ -156,16 +219,17 @@ está no HEAD.
          `success`. Tudo no SHA de `/tmp/robo-revisado`
    - [ ] Os dois revisores do último ciclo, sobre esse SHA, deram `ACHADOS: 0`, ou cada achado
          foi declarado falso por escrito por um terceiro revisor (passo 2.4)
-   - [ ] Nenhuma issue `Robô: bloqueio —` aberta (passo 2.7)
-   - [ ] Os portões do passo 1.2 deram saída zero nesse SHA
-3. **Merge automático ligado?** Enquanto o dono não ligar, o robô para no PR verde:
+   - [ ] Nenhuma issue `Robô: bloqueio —` aberta da sua raia (passo 2.7)
+   - [ ] Os portões do passo 1.2 deram saída zero nesse SHA, e o `fora` do 1.3 deu `FORA-OK 0`
+3. **Merge automático ligado?** Enquanto o dono não ligar, o robô para no PR verde. A chave mora
+   só no quadro da raia 1 e vale como está **na main**: é lá que o dono a troca.
 
    ```bash
-   grep -qx 'Merge automático: LIGADO' .claude/robo/QUADRO.md && echo ligado
+   git fetch -q origin main && git grep -q '^Merge automático: LIGADO$' origin/main -- .claude/robo/QUADRO.md && echo ligado
    ```
 
    - Sem `ligado` → não faça o merge.
-     1. Escreva no QUADRO a linha `Aguardando aprovação do dono: PR #N`.
+     1. Escreva no `<quadro>` a linha `Aguardando aprovação do dono: PR #N`.
      2. Faça o "Salvar e sair".
      3. `PushNotification`: "Oria: PR #N verde e revisado (ACHADOS: 0). Faça o merge pelo
         app do GitHub."
@@ -195,10 +259,10 @@ rede ou ciclo 3 com achados:
    gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> -f state=closed
    ```
 
-2. Escreva no QUADRO `dia sem merge AAAA-MM-DD — <motivo>`, com a data de São Paulo, `date -d '3 hours ago' +%F` (regra 5 do `/turno`). O
-   registro faz a rede das 18:40 não repetir o dia.
+2. Escreva no `<quadro>` `dia sem merge AAAA-MM-DD — <motivo>`, com a data de São Paulo, `date -d '3 hours ago' +%F` (regra 5 do `/turno`). O
+   registro faz a rede da raia não repetir o dia. As reservas seguem abertas: a branch continua.
 3. Faça o "Salvar e sair" (`/turno` passo 4.2). Se o push for recusado, a regra 3 manda.
-4. `PushNotification`: "Oria: dia sem merge — <motivo curto>. Detalhe no QUADRO."
+4. `PushNotification`: "Oria raia <N>: dia sem merge — <motivo curto>. Detalhe no quadro da raia."
 5. Encerre. O turno A de amanhã continua na mesma branch.
 
 ## 6. Depois do merge
@@ -208,6 +272,6 @@ rede ou ciclo 3 com achados:
    "Automatically delete head branches" no GitHub. Se ela ficar, o próximo turno a reconhece
    como concluída pelo PR fundido com a mesma ponta.
 3. Avise o dono só se houver fila nova:
-   - A fila do dono no QUADRO tem item novo? Então `PushNotification`, que pode ser a única do
+   - A "Fila do dono" de `.claude/robo/QUADRO.md` tem item novo da sua raia? Então `PushNotification`, que pode ser a única do
      dia: "Oria: PR #N na main. À mão: aplicar 0305 em produção."
    - Sem fila nova, não notifique. O merge silencioso é o caso normal.
