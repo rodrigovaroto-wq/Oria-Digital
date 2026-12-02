@@ -37,9 +37,9 @@ Nenhuma.
      Seção COMPARTILHADA: as três raias escrevem aqui, uma linha por item, terminada pela marca
      da raia. Num conflito de merge, mantenha as linhas dos dois lados. -->
 
-- [ ] 2026-12-02 — Vercel, projeto do portal, Settings → Git → Ignored Build Step (Custom):
-      `if [ "$VERCEL_GIT_COMMIT_REF" = "claude/robo-salvo" ]; then exit 0; else exit 1; fi`.
-      Sem isso, cada foto de 10 min gera um deploy de Preview (~60 por dia).
+- [x] 2026-12-02 — Vercel: ignorar os espelhos de foto. Feito no painel para `claude/robo-salvo`;
+      desde as raias, `portal/vercel.json` (`ignoreCommand`, padrão `claude/robo-salvo*`) cobre
+      os quatro espelhos e vale no lugar do painel.
 - [ ] 2026-12-02 — GitHub, Branches: apagar `claude/robo-teste-proxy`, que sobrou de um teste
       e o proxy não deixa apagar daqui. O robô já a ignora; é só limpeza.
 
