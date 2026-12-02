@@ -88,11 +88,12 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **Tarefa em segundo plano morre no limite de tempo do harness:** 30 min por padrão, 2 h no
   máximo. Por isso o laço do checkpoint roda com `timeout: 7200000`, sai sozinho antes de passar de 6300 s (com fotos de 600 s, aos 100 min)
   pedindo para ser religado, e o turno religa sempre que a tarefa termina.
-- **A Vercel faz um Preview a cada push em qualquer branch.** Seriam ~60 previews por dia só
-  das fotos, por espelho. O painel ignorava só `claude/robo-salvo`; desde as raias,
-  `portal/vercel.json` tem um `ignoreCommand` para `claude/robo-salvo*`, que cobre os quatro
-  espelhos (o root directory do projeto é `portal`). A verificação contra a Vercel de verdade
-  está no PR das raias.
+- **A Vercel faz um Preview a cada push em qualquer branch.** Sem filtro, seriam ~60 previews
+  por dia em cada espelho de raia (A ~29 fotos + B ~30) e ~4 no do integrador (04:30–05:05). O
+  painel ignorava só `claude/robo-salvo`; desde as raias, `portal/vercel.json` tem um
+  `ignoreCommand` para `claude/robo-salvo*` (espelhos e `claude/robo-salvo-bloqueio-<n>`; o root
+  directory do projeto é `portal`, `portal/README.md`). O comando foi medido em `/bin/sh`; o
+  efeito na Vercel de verdade só se mede depois do merge.
 
 ## Por que cada número
 
@@ -118,9 +119,13 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   - **S+4h50 no laço do A** deixa 20 min até o B (que começa em S+5h10 nas três raias): um A
     cortado aparece ao B como batimento de 20 min ou mais, e o B entra.
   - **S+4h55 no laço do B** fica dentro da janela de 5 h da conta (S+5h).
-  - **Nenhum horário passa da meia-noite** (o mais tarde é 23:35, laço da rede da raia 2): a
-    data de São Paulo de `date -d '3 hours ago' +%F` é a mesma do começo ao fim da sessão.
-  - A rede vê o batimento do B com 25 min ou mais (raia 2: 20:15 → 20:40; raias 1 e 3: 55 min).
+  - **Nenhum horário de tabela passa da meia-noite** (o mais tarde é 23:35, laço da rede da
+    raia 2), mas uma sessão atrasada pode passar. Por isso o `checkpoint.sh` lê uma hora-limite
+    mais de 12 h à frente como a de ontem (`hora 23:30` às 00:10 = PASSOU; antes dava FALTAM
+    1400 min), e o "dia sem merge" usa a data do início da sessão.
+  - A rede vê o batimento do B com 20 min ou mais: a última foto do B sai no "Salvar e sair",
+    entre S+4h50 e S+5h. Raia 2: 20:20 → 20:40 = 20 min; raias 1 e 3: 50 min. Contra o limite
+    de 15 min, a folga mínima é de 5 min, na raia 2.
 
   Na 2ª versão, o B ia até 18:20 (330 min), e o fechamento caía numa 3ª janela todo dia
   (revisor, ciclo 4). A foto de 10 min limita a perda se o limite cortar mesmo assim.
@@ -131,8 +136,8 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 
   Ela nunca cria branch.
 - **Os "commits a cada 10 min" são FOTOS num espelho, não commits na branch de trabalho.** A foto
-  é um commit feito num índice temporário, com o HEAD como pai, e vai por force-push para
-  `claude/robo-salvo`.
+  é um commit feito num índice temporário, com o HEAD como pai, e vai por force-push para o
+  espelho da raia (`claude/robo-salvo`, `-salvo-2`, `-salvo-3`, `-salvo-integrador`).
   - **Por que fora da branch:** as três primeiras versões commitavam `wip(checkpoint)` na própria
     branch e fundiam com reset e force-push. Três ciclos de revisão acharam 11, 10 e 6 defeitos,
     a maior parte nesse mecanismo: wip enterrado, lease velho, descarte que apagava perguntas,
@@ -196,9 +201,18 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   abertas da raia, antes de cada commit de fatia e no fechamento. Fora → issue
   `Robô: bloqueio — … [raia N]` e "Salvar e sair".
 - **Arquivos compartilhados:** `ESTADO.md`, `PLANO_DE_EXECUCAO.md`, `grafo.jsonl`, `HANDOFF.md`.
-  Não contam na reserva. As raias não editam os três de texto: o `/fechar` delas grava o resumo no
-  "Resumo desta branch" do quadro da raia, e o integrador consolida. O `grafo.jsonl` é derivado:
-  num conflito, se regera.
+  Não contam na reserva (`colisao`). As raias não editam os três de texto, e o `fora` os acusa
+  mesmo se alguém os reservar: o agente `estado-e-handoff`, por definição, edita ESTADO e plano, e
+  passava calado. O `/fechar` das raias grava o resumo no "Resumo desta branch" do quadro da
+  raia, e o integrador consolida. O `grafo.jsonl` é derivado: num conflito, se regera.
+- **Fatia parada por FORA sai da foto.** `checkpoint.sh guardar <issue>` a guarda em
+  `claude/robo-salvo-bloqueio-<issue>` antes do descarte. Na foto, ela voltava a cada turno e
+  abria o mesmo bloqueio todo dia.
+- **O fechamento não funde se a main andou** desde a revisão (`/tmp/robo-main-revisada` contra
+  `ls-remote main`). As janelas se sobrepõem (a rede da raia 3 cobre o B da raia 1), e o `sha=`
+  só protege o head do PR, não a main com que ele se junta.
+- **Clone raso.** O container clona raso; o `/turno` e o integrador fazem `--unshallow` no
+  passo 0, e o `fora` também, senão uma branch que atravessa dias não tem merge-base com a main.
 - **Quadro compartilhado.** A linha `Merge automático` e a "Fila do dono" moram só no quadro da
   raia 1. A chave é lida da main (`git grep -q '^Merge automático: LIGADO$' origin/main`), porque
   é lá que o dono a troca. `git grep` não tem `-x`: com ele, o comando sai com erro, o
@@ -240,4 +254,4 @@ Esses itens vão para a "Fila do dono" do QUADRO.
   parada dura, o PR do integrador fica aberto e o de amanhã continua nele. Se ele nunca fechar a
   tempo, a 1ª semana mostra, e a hora sobe (sem passar das 05:10 da raia 3).
 - **O ignoreCommand da Vercel só é verificado depois do merge** (o `vercel.json` vale a partir da
-  main). O resultado está no PR das raias.
+  main). Item aberto na "Fila do dono" do quadro até a verificação.

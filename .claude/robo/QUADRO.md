@@ -37,9 +37,10 @@ Nenhuma.
      Seção COMPARTILHADA: as três raias escrevem aqui, uma linha por item, terminada pela marca
      da raia. Num conflito de merge, mantenha as linhas dos dois lados. -->
 
-- [x] 2026-12-02 — Vercel: ignorar os espelhos de foto. Feito no painel para `claude/robo-salvo`;
-      desde as raias, `portal/vercel.json` (`ignoreCommand`, padrão `claude/robo-salvo*`) cobre
-      os quatro espelhos e vale no lugar do painel.
+- [ ] 2026-12-02 — Vercel: conferir que um push em `claude/robo-salvo-2` NÃO gera Preview. O painel
+      ignora só `claude/robo-salvo`; `portal/vercel.json` (`ignoreCommand`, padrão
+      `claude/robo-salvo*`) deve cobrir os outros espelhos, mas só vale depois do merge e ainda
+      não foi visto na Vercel. Marcar `[x]` com o status do commit conferido.
 - [ ] 2026-12-02 — GitHub, Branches: apagar `claude/robo-teste-proxy`, que sobrou de um teste
       e o proxy não deixa apagar daqui. O robô já a ignora; é só limpeza.
 
