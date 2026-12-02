@@ -6,35 +6,55 @@
 # commit de tudo a cada 10 minutos — o corte passa a custar no máximo 10 minutos de trabalho.
 #
 # POR QUE O PUSH NÃO DISPARA CI. O `suites.yml` só roda em `pull_request` e em push na `main`;
-# a branch do robô só ganha PR no fechamento do dia. Antes disso, cada push aqui custa zero check.
+# a branch do robô só ganha PR no fechamento do dia, e o fechamento DESLIGA este script antes.
 #
-# POR QUE OS "wip(checkpoint)" NÃO CHEGAM À MAIN. A regra 6 é uma fatia por commit. Ao fechar uma
-# fatia, o `/turno` funde os checkpoints no commit da fatia (`reset --soft` + commit, com esta
-# rotina pausada por `/tmp/robo-pausa`). O fechamento do dia recusa o merge se sobrar algum.
+# POR QUE ELE MORRE EM VEZ DE SEGUIR. Na 1ª versão, push recusado (remoto à frente, proxy) só
+# imprimia num log que ninguém lê e o loop seguia: o turno inteiro "com checkpoint" e o remoto
+# parado no primeiro commit — reproduzido pelo revisor em 02/12/2026. Agora qualquer condição que
+# impeça o checkpoint de cumprir o papel encerra com código ≠ 0, e a tarefa em segundo plano que
+# termina reacorda a sessão (regra 7: checkpoint que não roda não pode parecer ligado).
+#
+# QUEM PARA ELE. O `/turno` o desliga (TaskStop) antes de fundir checkpoints e antes de encerrar.
+# Não há trava por arquivo: verificar-e-depois-agir deixava uma volta em andamento bater no
+# `reset --soft` da fusão.
 #
 # Uso: bash .claude/robo/checkpoint.sh <branch>   (rodar em segundo plano)
 set -u
 branch="${1:?informe a branch}"
 raiz="$(git rev-parse --show-toplevel)"
 cd "$raiz" || exit 1
+gitdir="$(git rev-parse --git-dir)"
 intervalo="${ROBO_CHECKPOINT_SEG:-600}"
+
+empurrar() {
+  for espera in 2 4 8 16; do
+    if git push -q -u origin "$branch"; then
+      git rev-parse HEAD > /tmp/robo-ultimo-push
+      return 0
+    fi
+    sleep "$espera"
+  done
+  echo "CHECKPOINT PAROU: push de $branch recusado 4 vezes — o trabalho não está no remoto" >&2
+  exit 3
+}
 
 while true; do
   sleep "$intervalo"
-  # Pausa pedida pelo /turno (fusão dos checkpoints) ou git ocupado: pula esta volta, sem erro.
-  [ -e /tmp/robo-pausa ] && continue
-  [ -e .git/index.lock ] && continue
-  [ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || continue
+  # git ocupado nesta volta: pula. Merge, revert, cherry-pick ou rebase em curso: commitar agora
+  # gravaria marcadores de conflito e um merge que a fusão depois achata (reproduzido em 02/12).
+  [ -e "$gitdir/index.lock" ] && continue
+  for estado in MERGE_HEAD REVERT_HEAD CHERRY_PICK_HEAD rebase-merge rebase-apply; do
+    [ -e "$gitdir/$estado" ] && continue 2
+  done
+  atual="$(git rev-parse --abbrev-ref HEAD)"
+  if [ "$atual" != "$branch" ]; then
+    echo "CHECKPOINT PAROU: HEAD em '$atual', esperava '$branch'" >&2
+    exit 4
+  fi
   if [ -n "$(git status --porcelain)" ]; then
     git add -A
     n="$(git diff --cached --name-only | wc -l | tr -d ' ')"
     git commit -q --no-verify -m "wip(checkpoint): $(TZ=America/Sao_Paulo date +%H:%M) — ${n} arquivo(s)" || continue
   fi
-  # Empurra também commits de fatia que o turno fez e ainda não subiu.
-  if [ -n "$(git log --oneline "origin/$branch..HEAD" 2>/dev/null)" ] || ! git rev-parse -q --verify "origin/$branch" >/dev/null; then
-    for espera in 2 4 8 16; do
-      git push -q -u origin "$branch" && break
-      sleep "$espera"
-    done
-  fi
+  [ "$(git rev-parse HEAD)" = "$(cat /tmp/robo-ultimo-push 2>/dev/null)" ] || empurrar
 done
