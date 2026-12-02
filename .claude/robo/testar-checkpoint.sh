@@ -228,6 +228,11 @@ cd "$base/f2"; mkdir -p portal/src; git reset -q --hard HEAD; git clean -fdq
 cd "$base/c0"; mkdir -p portal/src; echo y > portal/src/velho.ts; git add -A; git commit -qm velho; git push -q origin main 2>/dev/null
 cd "$base/f2"; git fetch -q origin main; git merge -q --no-edit origin/main; git mv portal/src/velho.ts N8N/lib/novo.mjs
 s="$(cp_ "$R2" fora)"; confere "renome tirando arquivo da reserva de outra raia → FORA da origem" tem "$s" "FORA portal/src/velho.ts"
+echo guardar > portal/src/guardar.ts
+s="$(cp_ "$R2" guardar 99)"; confere "guardar empurra a fatia para claude/robo-salvo-bloqueio-99" tem "$s" "GUARDADA em claude/robo-salvo-bloqueio-99"
+confere "a branch guardada tem o arquivo da fatia" test "$(git --git-dir="$REMOTO" show claude/robo-salvo-bloqueio-99:portal/src/guardar.ts 2>/dev/null)" = guardar
+confere "guardar não toca o espelho da raia" bash -c '! git --git-dir="$1" rev-parse -q --verify refs/heads/claude/robo-salvo-2 >/dev/null' _ "$REMOTO"
+rm portal/src/guardar.ts
 git switch -q -c harness origin/main
 s="$(cp_ "$R2" fora)"; rc=$?; confere "fora com HEAD fora da branch → PAROU 4, nunca FORA-OK 0" test "$rc" = 4
 git switch -q "$R2"

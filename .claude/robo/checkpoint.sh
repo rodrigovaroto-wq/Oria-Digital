@@ -13,6 +13,7 @@
 #   bash .claude/robo/checkpoint.sh <branch> fora        arquivos mudados fora das reservas da raia
 #   bash .claude/robo/checkpoint.sh <raia>   colisao N   a reserva #N bate em reserva mais antiga?
 #   bash .claude/robo/checkpoint.sh <raia>   reservas    as reservas abertas de todas as raias (paginadas)
+#   bash .claude/robo/checkpoint.sh <branch> guardar N   a fatia parada por FORA vai para claude/robo-salvo-bloqueio-N
 #
 # POR QUE RAIAS (decisão do dono, 02/12/2026). Três contas trabalham ao mesmo tempo no mesmo plano.
 # Cada raia tem a própria branch e o próprio espelho; a raia vem do NOME da branch, então um
@@ -98,7 +99,7 @@ case "$raia" in
      quadro=-; marca='[integrador]' ;;
 esac
 case "$modo" in
-  uma|laco|restaurar|fora)
+  uma|laco|restaurar|fora|guardar)
     [ "$branch" != - ] || parou "o modo $modo precisa da branch de trabalho, não do seletor '$alvo'" 2 ;;
 esac
 
@@ -346,8 +347,19 @@ case "$modo" in
     done < <(printf '%s\n' "$mudados" | sort -u)
     echo "FORA-OK $fora"
     ;;
+  guardar)
+    # A fatia parada por FORA não pode ficar na foto do espelho: o turno seguinte a restauraria,
+    # o fora a acusaria de novo e abriria outro bloqueio — todo dia (revisor, ciclo 1 das raias).
+    # Ela vai para uma branch própria, com o número da issue de bloqueio, e só então é descartada
+    # da árvore. O nome começa com claude/robo-salvo para a Vercel ignorá-la (portal/vercel.json),
+    # e nenhum `lista` a confunde com branch de trabalho.
+    n="${3:?informe o número da issue de bloqueio}"
+    [[ "$n" =~ ^[0-9]+$ ]] || parou "número de issue inválido: $n" 2
+    espelho="claude/robo-salvo-bloqueio-$n"
+    fotografar && echo "GUARDADA em $espelho"
+    ;;
   reservas)
-    # As reservas abertas de TODAS as raias, paginadas, para o Plan e o integrador: uma linha por
+    # As reservas abertas de TODAS as raias, paginadas, para o Plan e o integrador: por reserva,
     # um cabeçalho "#<issue> <título>" e os caminhos embaixo ("(sem lista de arquivos)" colide com tudo).
     todas="$(reservas_abertas)" || exit 7
     printf '%s\n' "$todas" | awk -F'\t' 'NF && !visto[$1]++ { printf "#%s %s\n", $1, $4 }
