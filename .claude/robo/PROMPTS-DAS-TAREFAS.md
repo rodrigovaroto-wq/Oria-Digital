@@ -15,7 +15,7 @@
 | Conta | Tarefas |
 |---|---|
 | Pessoal (raia 1) | Turno A 07:40 · Turno B 12:50 · Rede 18:40 |
-| Raia 2 | Turno A 10:10 · Turno B 15:20 · Rede 20:40 · **Integrador 04:30** |
+| Raia 2 | Turno A 10:10 · Turno B 15:20 · Rede 20:40 · **Integrador 04:00** |
 | Raia 3 | Turno A 05:10 · Turno B 10:20 · Rede 16:10 |
 
 Antes de criar as tarefas numa conta nova: conecte o GitHub; confirme que o app Claude do GitHub
@@ -108,7 +108,7 @@ Se esse arquivo não existir na main, mande PushNotification
 "Oria: /fechamento-do-dia não está na main — robô parado" e encerre.
 ```
 
-## Integrador — todo dia, 04:30 (só na conta da raia 2)
+## Integrador — todo dia, 04:00 (só na conta da raia 2)
 
 ```text
 Você é o integrador do robô do Oria Digital, disparado por tarefa agendada do dono.

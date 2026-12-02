@@ -46,9 +46,9 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   | 2 | 10:10 | 15:20 | 20:40 |
   | 3 | 05:10 | 10:20 | 16:10 |
 
-  Integrador: 04:30, na conta da raia 2. Por que essa hora: a última sessão do dia (rede da
+  Integrador: 04:00, na conta da raia 2 (até 02/12/2026 era 04:30; o dono deu uma hora porque em 30 min não cabiam revisão e CI). Por que essa hora: a última sessão do dia (rede da
   raia 2) termina às 23:35, e a primeira (turno A da raia 3) começa às 05:10. Nenhuma raia está
-  viva entre 04:30 e 05:05, e o integrador nunca escreve em branch com batimento vivo.
+  viva entre 04:00 e 05:05, e o integrador nunca escreve em branch com batimento vivo.
 
 - **Modelo:** Sonnet executa. Opus fica com a estratégia (escolher item e fatias), a revisão e
   a organização (`estado-e-handoff`).
@@ -95,7 +95,7 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   máximo. Por isso o laço do checkpoint roda com `timeout: 7200000`, sai sozinho antes de passar de 6300 s (com fotos de 600 s, aos 100 min)
   pedindo para ser religado, e o turno religa sempre que a tarefa termina.
 - **A Vercel faz um Preview a cada push em qualquer branch.** Sem filtro, seriam ~60 previews
-  por dia em cada espelho de raia (A ~29 fotos + B ~30) e ~4 no do integrador (04:30–05:05). O
+  por dia em cada espelho de raia (A ~29 fotos + B ~30) e ~7 no do integrador (04:00–05:05). O
   painel ignorava só `claude/robo-salvo`; desde as raias, `portal/vercel.json` tem um
   `ignoreCommand` para `claude/robo-salvo*` (espelhos e `claude/robo-salvo-bloqueio-<n>`; o root
   directory do projeto é `portal`, `portal/README.md`). O comando foi medido em `/bin/sh`; o
@@ -114,7 +114,7 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   | Turno A (S) | 210 min | S+4h20 | S+3h50 | — | — | S+4h50 |
   | Turno B (S) | 150 min | S+3h00 | — | S+4h10 | S+4h50 | S+4h55 |
   | Rede (R) | — | — | — | R+2h05 | R+2h50 | R+2h55 |
-  | Integrador | — | — | — | 04:45 | 05:00 | 05:05 |
+  | Integrador | — | — | — | 04:40 | 05:00 | 05:05 |
 
   | Raia | A: limite / laço / despacho | B: limite / revisão / parada / laço | Rede: revisão / parada / laço |
   |---|---|---|---|
@@ -258,7 +258,7 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   próprio. O título traz a raia e as reservas (`#n`); é por ele que o integrador fecha a
   reserva quando o PR entra na main. Antes da revisão, a branch é atualizada com a main: derivado
   se regera, ESTADO/plano/"Fila do dono" mantêm as duas entradas, outro conflito → "sem merge".
-- **O integrador** (`.claude/commands/integrador.md`), às 04:30: atualiza com a main os PRs
+- **O integrador** (`.claude/commands/integrador.md`), às 04:00: atualiza com a main os PRs
   abertos das raias (numa worktree à parte, porque o laço do integrador fotografa a branch dele),
   fecha as reservas integradas, consolida ESTADO e plano num PR próprio e, com o merge automático
   LIGADO, funde um PR de cada vez no SHA atual. Atualizar muda o SHA: a revisão e o CI da raia
@@ -283,8 +283,8 @@ Esses itens vão para a "Fila do dono" do QUADRO.
   o dia seguinte (medido), e às 12:51 dá 15:51.
 - **Os orçamentos de 210/150 min são palpites.** A linha de calibração dos quadros os mede.
   Ajuste depois de 7 dias, com o número no commit.
-- **A janela de 30 min do integrador é apertada** para revisão (dois Opus) + CI (5–7 min). Na
-  parada dura, o PR do integrador fica aberto e o de amanhã continua nele. Se ele nunca fechar a
-  tempo, a 1ª semana mostra, e a hora sobe (sem passar das 05:10 da raia 3).
+- **A janela do integrador é de 1 h (04:00–05:00)** para atualizar PRs, consolidar, revisão
+  (dois Opus) e CI (5–7 min). Na parada dura, o PR do integrador fica aberto e o de amanhã
+  continua nele.
 - **O ignoreCommand da Vercel só é verificado depois do merge** (o `vercel.json` vale a partir da
   main). Item aberto na "Fila do dono" do quadro até a verificação.

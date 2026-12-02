@@ -1,9 +1,9 @@
 ---
-description: "Integrador diário do robô (agendado, 04:30): atualiza com a main os PRs das raias, fecha as reservas integradas e consolida ESTADO.md e o plano num PR próprio"
+description: "Integrador diário do robô (agendado, 04:00): atualiza com a main os PRs das raias, fecha as reservas integradas e consolida ESTADO.md e o plano num PR próprio"
 disable-model-invocation: true
 ---
 
-<!-- Quem dispara é a tarefa agendada "Oria robô — integrador", às 04:30 de São Paulo, na conta da
+<!-- Quem dispara é a tarefa agendada "Oria robô — integrador", às 04:00 de São Paulo, na conta da
 raia 2. Por que ele existe e por que a hora: ficha `robo-em-turnos`. Aqui fica só o que executa. -->
 
 Você é o **integrador** do robô do Oria Digital. Ninguém está olhando a tela. **Não pergunte nada
@@ -13,12 +13,14 @@ As regras do topo de `.claude/commands/turno.md` valem aqui: push simples e regr
 recusado), regra 4 (`CHECKPOINT PAROU`), regra 5 (hora e data de São Paulo, do script). A tabela
 "Raia e horários" de lá diz o padrão de branch e o seletor de cada raia.
 
-Por que às 04:30: nenhuma raia está viva. A última sessão do dia anterior (rede da raia 2) termina
-às 23:35, e a primeira do dia (turno A da raia 3) começa às 05:10.
+Por que às 04:00: nenhuma raia está viva. A última sessão do dia anterior (rede da raia 2) termina
+às 23:35, e a primeira do dia (turno A da raia 3) começa às 05:10. Por que uma hora, e não meia
+(decisão do dono, 02/12/2026): em 30 min não cabiam atualizar os PRs, consolidar, dois revisores
+Opus e o CI de 5 a 7 min, e o PR do integrador ficava quase sempre para o dia seguinte.
 
 | Integrador | Hora (São Paulo) |
 |---|---|
-| Começa | 04:30 |
+| Começa | 04:00 |
 | Parada dura | 05:00 |
 | Laço do checkpoint até | 05:05 |
 
@@ -163,7 +165,7 @@ arquivos compartilhados, `/turno` passo 2). Quem os escreve é você.
 
 Siga `.claude/commands/fechamento-do-dia.md` com estas diferenças:
 - **Passo 0**: não se aplica; você já está na branch, com o laço ligado.
-- **Relógio**: o último ciclo de revisão começa até 04:45; a parada dura é 05:00. Na parada dura,
+- **Relógio**: o último ciclo de revisão começa até 04:40; a parada dura é 05:00. Na parada dura,
   faça o "Salvar e sair" abaixo e **não feche o PR**: o integrador de amanhã continua nele.
 - **Passo 1.3** (`fora`): não se aplica. O integrador não reserva item; o diff dele tem de ser
   só `ESTADO.md` e o plano. Qualquer outro arquivo → caminho "sem merge".

@@ -55,7 +55,7 @@ morre 20 min antes do B: se o A for cortado, o B vê um batimento de 20 min ou m
 
 1. **Uma branch, uma sessão.** Só o turno em curso da raia escreve na branch da raia. As
    exceções são o integrador (`.claude/commands/integrador.md`), que atualiza a branch com a
-   main entre 04:30 e 05:00, quando nenhuma raia está viva. Outra raia viva é normal: ela tem
+   main entre 04:00 e 05:00, quando nenhuma raia está viva. Outra raia viva é normal: ela tem
    outra branch e outro espelho. Uma sessão que acordou fora do seu turno (resposta do dono,
    aviso atrasado) não roda `git` nenhum: siga o passo 3.3.
 2. **Commit é só de fatia**, com a mensagem completa da regra 6, seguido de `git push`. A
