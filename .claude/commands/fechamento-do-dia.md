@@ -185,7 +185,7 @@ e recusado é a regra 3. Use o template, a trilha, as fatias, medido × suposto 
 à mão. Cole a saída literal dos revisores do ciclo zero, com o SHA de `/tmp/robo-revisado`. O
 corpo do PR vai num arquivo em `/tmp`.
 
-**O título traz a raia e só as reservas CONCLUÍDAS ou DESCARTADAS.** A marca de concluída se
+**O título traz a raia e só as reservas CONCLUÍDAS.** A marca de concluída se
 escreve **aqui**, depois da revisão final com zero achados (passo 2), e nunca antes. Para cada
 reserva da sua raia `[EM CURSO]` sem pergunta nem bloqueio aberto sobre o item:
 
@@ -205,7 +205,7 @@ Tem de imprimir o número da issue; sem isso, notifique, e a reserva fica fora d
 bash .claude/robo/checkpoint.sh <sel> reservas
 ```
 
-Entram no título as da sua `<marca>` com `[CONCLUÍDA]` ou `[DESCARTADA]` (sem `RESERVAS-OK` → caminho "sem
+Entram no título as da sua `<marca>` com `[CONCLUÍDA]` (sem `RESERVAS-OK` → caminho "sem
 merge": erro não é "nenhuma reserva"). Ex.: `robô raia 2 — 2026-12-03 — reservas
 #341 #345`. É pelo `#<n>` no título que o integrador fecha a reserva, e ele não distingue item
 pela metade: reserva de item que continua amanhã, ou bloqueado, **não** entra no título — se

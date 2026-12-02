@@ -245,7 +245,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      (`<k>. <o quê> — decisão da #<n>`), com o mesmo GET + `test -s` + PATCH do "Ampliar". É a
      fatia nova, ainda sem commit, que faz o Plan continuar o item.
      **A decisão desfaz o item** ("reverter as fatias", "parar o item", "não fazer")? → passo
-     1.5, descartar. Nunca vire "reverter" em fatia nova: o item terminaria "concluído" com efeito
+     1.5, descartar — e siga o 1.5, que diz quando a pergunta pode ser fechada. Nunca vire "reverter" em fatia nova: o item terminaria "concluído" com efeito
      zero na main, e o integrador o consolidaria como feito (revisor, verificação final).
      **Bloqueio por FORA respondido com "ampliar"?** Faça a ampliação aqui, **antes** de fechar
      a issue (passo 2, "Ampliar"; a reserva é a `#<r>` citada no corpo do bloqueio, não o
@@ -366,31 +366,37 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      Volte ao passo 1.1 **uma vez**, com as reservas relidas. Segunda colisão →
      `NENHUM ITEM POSSÍVEL: colisão de reserva` (passo 1.2).
    - `CHECKPOINT PAROU` → regra 4.
-5. **Item descartado** (o dono mandou reverter ou parar, ou o item não vai mais ser feito):
-   1. `bash .claude/robo/checkpoint.sh <sel> fatias <r>` diz o que está feito.
-   2. Nenhuma `FEITA` → libere já: comente `[robô] liberada — <motivo>` e feche a issue,
-      conferindo `closed`.
-   3. Alguma `FEITA` → reverta **todas** as feitas, inclusive as que já entraram na main num
-      PR anterior, num commit só: `git revert --no-commit <sha mais novo> … <sha mais velho>`
-      (os shas completos de `git log --format=%H -F --grep="Reserva: #<r> fatia"`, das que o
-      modo deu `FEITA`) e `git commit` com a mensagem da regra 6, uma linha
-      `This reverts commit <sha>.` por fatia (é por ela que o `fatias` sabe que foi revertida) e
-      a última linha `Reserva: #<r> descarte`; depois `git push`. Reverter só o
-      que estava na branch deixava na main metade de um item que o dono mandou parar, calado
-      (revisor, verificação final). Depois, marque a reserva como descartada:
+5. **Item descartado** (o dono mandou reverter ou parar, ou o item não vai mais ser feito). **O
+   robô não reverte sozinho.** As versões que revertiam automaticamente acharam, a cada ciclo de
+   revisão, um jeito novo de deixar meio item na main ou de refazê-lo calado (fatia com vários
+   commits, interrupção no meio, revert de PR inteiro). Desfazer é do dono:
+   1. Marque a reserva como descartada, **na hora da decisão** e antes de qualquer outra coisa
+      (tem de imprimir o número; sem isso, notifique e não feche a pergunta):
 
-      `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Descartada\n%s\n' "<motivo>" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- --jq .number < /tmp/robo-reserva.md`
+      `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Descartada\n%s\n' "<motivo, decisão da #n>" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- --jq .number < /tmp/robo-reserva.md`
 
-      A reserva `[DESCARTADA]` **não** se fecha aqui: ela segura os arquivos até os reverts
-      entrarem na main. O fechamento a põe no título do PR, e o integrador a fecha e registra no
-      `ESTADO.md` "descartado e revertido em #<PR>". Notifique o dono com a lista dos commits
-      revertidos. Reserva concluída **não** se fecha aqui: quem a fecha é o
-   integrador, quando o PR que a contém entra na main.
+      `[DESCARTADA]` nunca é continuada pelo Plan nem marcada concluída.
+   2. `bash .claude/robo/checkpoint.sh <sel> fatias <r>`. Nenhuma `FEITA` → libere a reserva:
+      comente `[robô] liberada — <motivo>` e feche-a, conferindo `closed`.
+   3. Alguma `FEITA` → **não feche a pergunta nem a reserva.** Comente na pergunta
+      `[robô] desfazer fica com você:` e a lista de commits (`git log --format='%h %s' -F
+      --grep="Reserva: #<r> fatia"`), dizendo quais já estão na main. Ponha na "Fila do dono"
+      `desfazer <item> (#<pergunta>, reserva #<r>)` e notifique uma vez. Se a pergunta não é um
+      `Robô: bloqueio —`, abra um `Robô: bloqueio — desfazer <item> <marca>` com a mesma lista:
+      é por esse título que o fechamento da sua raia não funde (passo 2.7 de lá). A raia para,
+      em voz alta, em vez de levar o item à main.
+   4. Nos turnos seguintes, reserva `[DESCARTADA]` aberta: rode o `fatias` de novo. Todas
+      `FALTA` (o dono reverteu) → libere-a como no 5.2.
+   5. Liberou uma `[DESCARTADA]` por "não fazer"? Ponha na "Fila do dono" `tirar <item> do plano
+      (decisão da #<n>)`: o Plan das outras raias lê a fila e não o escolhe de novo.
+
+   Reserva concluída **não** se fecha aqui: quem a fecha é o integrador, quando o PR que a
+   contém entra na main.
 6. **Concluída, descartada ou em curso.** A reserva diz o estado do item no próprio corpo: com a
    seção `## Concluída`, o `reservas` a mostra `[CONCLUÍDA]`; com `## Descartada`,
    `[DESCARTADA]`; sem nenhuma, `[EM CURSO]`. O Plan só continua `[EM CURSO]`; o fechamento põe
-   `[CONCLUÍDA]` e `[DESCARTADA]` no título do PR, e é pelo título que o integrador fecha a
-   reserva. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
+   `[CONCLUÍDA]` no título do PR, e é pelo título que o integrador fecha a reserva. A
+   `[DESCARTADA]` fecha pelo passo 1.5, nunca pelo título. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
    revisão final com zero achados: marcada antes, um item que o "pare e relate" devolvia ao dono
    (que podia mandar reverter) já saía `[CONCLUÍDA]`, o Plan não o continuava e o merge seguinte
    levava à main o que o dono mandou reverter (revisor, verificação do ciclo 3). O Plan que vê
