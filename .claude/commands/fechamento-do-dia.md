@@ -177,13 +177,19 @@ git fetch -q origin main && git merge --no-edit origin/main
    MÉDIO, e no máximo 2 BAIXO**. Na deduplicação, o mesmo achado com severidades diferentes
    conta pela **maior**: um MÉDIO de um revisor e BAIXO do outro é MÉDIO. O executor nunca
    rebaixa severidade; só um terceiro revisor declara um achado falso (passo 2.4).
-   - **Achado em fatia de item cancelado** (commit com `Reserva: #<r> fatia` de uma reserva
-     `[DESCARTADA]` da sua raia, ou arquivo só dessa reserva): **não corrija**. O robô não
+   - **Achado em fatia de item cancelado**: **não corrija**. Para cada achado `arquivo:linha`,
+     o commit que escreveu a linha é `git blame -L <linha>,<linha> --porcelain -- <arquivo> | head -1 | cut -d" " -f1`;
+     a mensagem dele (`git log -1 --format=%B <sha>`) traz `Reserva: #<r> fatia` de uma reserva
+     `[DESCARTADA` da sua raia → é de item cancelado. Sem linha (achado de arquivo inteiro), ou
+     linha de commit sem `Reserva:` num arquivo de reserva descartada → na dúvida, também.
+     O critério pelo arquivo deixava passar o arquivo compartilhado com o item seguinte da raia
+     (revisor, verificação final dos ajustes). O robô não
      trabalha em item cancelado (`/turno` 1.5.4). Abra `Robô: bloqueio — item cancelado com
      achados <marca>` com os achados e as alternativas: (A) o dono retoma o item (fecha a
      reserva descartada; o robô corrige no próximo turno, com reserva nova); (B) o dono pede o
-     item "reverter <item>", que desfaz as fatias na branch pelo fluxo normal. Siga o caminho
-     "sem merge". Corrigir aqui escreveria código de um item que o dono parou e o fundiria
+     item "reverter <item>", que desfaz as fatias na branch pelo fluxo normal. Já há um
+     bloqueio desses aberto para a mesma reserva → só comente nele `[robô] ainda com achados`.
+     Siga o caminho "sem merge". Corrigir aqui escreveria código de um item que o dono parou e o fundiria
      calado (revisores, verificação final dos ajustes).
    - CRÍTICO, ALTO ou MÉDIO, ou 3 BAIXO ou mais, nos outros itens → corrija cada achado como
      fatia (commit + `git push`) e **volte ao passo 1**, que roda os portões de novo. Corrija os

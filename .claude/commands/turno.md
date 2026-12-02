@@ -162,7 +162,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    |---|---|
    | `SEM-FOTO`, `IGNORADA` ou `NADA-A-RESTAURAR` | Siga |
    | `AVANCEI` | Havia commits que não subiram. `git push`, e siga |
-   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. **Não termine nem commite antes do passo 0.7**: o dono pode ter cancelado o item dela de noite, e "parar e manter" não manda à main uma fatia feita depois da ordem de parar (revisor, rodada 1 dos ajustes). Depois do 0.7: item cancelado (a reserva **da fatia** — a do item em curso que o "Próximo passo exato" do `<quadro>` nomeia, e nenhuma outra — aparece `[DESCARTADA]` no `reservas`, decidido agora ou num turno anterior: um corte entre o 0.7 e o descarte não pode fazer a fatia voltar como trabalho; outra descartada da raia não diz nada sobre esta fatia) → descarte só a fatia, sem levar junto o que você já escreveu no `<quadro>` neste turno: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>` (acrescente `.claude/robo/QUADRO.md` se escreveu nele), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido); senão, termine-a e commite |
+   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. **Não termine nem commite antes do passo 0.7**: o dono pode ter cancelado o item dela de noite, e "parar e manter" não manda à main uma fatia feita depois da ordem de parar (revisor, rodada 1 dos ajustes). Depois do 0.7, descubra de que item é a fatia **pelos arquivos dela** (`git status --porcelain`) contra as listas das reservas da sua raia (`bash .claude/robo/checkpoint.sh <sel> reservas`); o "Próximo passo exato" não serve, porque um turno cortado nunca o escreveu. Algum arquivo da fatia está numa reserva `[DESCARTADA` da sua raia, ou em nenhuma reserva `[EM CURSO]` dela (na dúvida) → trate como item cancelado: um corte entre o 0.7 e o descarte não pode fazer a fatia voltar como trabalho, e a fatia descartada se refaz, porque o `fatias` a mostra `FALTA` (revisor, verificação final dos ajustes) → descarte só a fatia, sem levar junto o que você já escreveu no `<quadro>` neste turno: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>` (acrescente `.claude/robo/QUADRO.md` se escreveu nele), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido); senão, termine-a e commite |
    | `CHECKPOINT PAROU` | Regra 4 |
 
    As perguntas abertas não se perdem num descarte, porque elas moram no GitHub (passo 0.7).
@@ -305,9 +305,10 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      3. o conjunto de arquivos é **totalmente disjunto** das reservas abertas das outras raias.
         `ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`,
         `.claude/conhecimento/grafo.jsonl` e `HANDOFF.md` não contam: o regime deles é o do
-        passo 2. Uma reserva `[DESCARTADA]` conta como as outras: na dúvida, ela segura os
-        arquivos. O `colisao` do passo 1.4 é quem a libera, quando a branch da raia dona já não
-        tem fatia dela fora da main;
+        passo 2. Uma reserva `[DESCARTADA, segura]` conta como as outras; uma
+        `[DESCARTADA, livre]` não conta (o `reservas` já conferiu que a branch da raia dona não
+        tem fatia dela fora da main). Contar todas as descartadas prenderia os arquivos delas
+        para sempre;
    - a trilha (C ou D, ver `.claude/commands/autopilot.md` §1);
    - as fatias;
    - a **lista de arquivos e pastas** que o item vai criar ou mudar, **com os derivados**

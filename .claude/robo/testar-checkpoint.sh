@@ -30,7 +30,7 @@ cat > "$base/bin/gh" <<'DUBLE'
 [ "${GH_FALHA:-0}" = 1 ] && { echo "gh: HTTP 502" >&2; exit 1; }
 url="$2"; filtro="$4"
 case "$url" in
-  *matching-refs*) git ls-remote "$REMOTO" 'refs/heads/claude/robo-*' | awk '{printf "%s{\"ref\":\"%s\"}", (NR>1?",":"["), $2} END{if(NR==0)printf "["; print "]"}' | jq -r "$filtro" ;;
+  *matching-refs*) [ "${GH_FALHA_REFS:-0}" = 1 ] && { echo "gh: HTTP 502" >&2; exit 1; }; git ls-remote "$REMOTO" 'refs/heads/claude/robo-*' | awk '{printf "%s{\"ref\":\"%s\"}", (NR>1?",":"["), $2} END{if(NR==0)printf "["; print "]"}' | jq -r "$filtro" ;;
   */issues/[0-9]*)
     num="${url##*/}"; jq ".[] | select(.number == $num)" < "$GH_ISSUES" | jq -r "${filtro:-.}" ;;
   *issues*)
@@ -234,7 +234,7 @@ s="$(GH_POR_PAGINA=2 bash "$script" raia2 colisao 12 2>&1)"
 confere "reserva mais antiga na 2ª página da API ainda colide" tem "$s" "COLIDE #10"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 reservas 2>&1)"
 confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 14"
-confere "reserva com '## Descartada' sai como DESCARTADA" tem "$s" "#25 Robô: trabalho — X [raia 2] [DESCARTADA]"
+confere "reserva com '## Descartada' sai como DESCARTADA" tem "$s" "#25 Robô: trabalho — X [raia 2] [DESCARTADA"
 confere "reserva com '## Concluída' no corpo sai como CONCLUÍDA" tem "$s" "#23 Robô: trabalho — V [raia 2] [CONCLUÍDA]"
 confere "e a sem ela, como EM CURSO" tem "$s" "#22 Robô: trabalho — U [raia 2] [EM CURSO]"
 confere "'## Concluída' no meio de uma linha não marca (só a linha inteira)" tem "$s" "#24 Robô: trabalho — W [raia 2] [EM CURSO]"
@@ -332,9 +332,13 @@ s="$(GH_POR_PAGINA=2 GH_INSTAVEL="$inst" bash "$script" raia2 reservas 2>&1)"
 confere "paginação instável: relê até duas leituras iguais e não perde reserva" tem "$s" "RESERVAS-OK 14"
 # Reserva DESCARTADA de outra raia não colide: #25 [raia 2, descartada] tem a.txt; #26 [raia 3] também.
 s="$(cp_ raia3 colisao 26)"; confere "reserva descartada sem fatia a caminho não segura arquivo" tem "$s" "COLISAO-OK 0"
+s="$(cp_ raia3 reservas)"; confere "reservas diz que a descartada sem fatia a caminho está livre" tem "$s" "#25 Robô: trabalho — X [raia 2] [DESCARTADA, livre]"
+s="$(GH_FALHA_REFS=1 bash "$script" raia3 colisao 26 2>&1)"
+confere "sem conseguir listar as branches da raia dona, a descartada segura (na dúvida, segura)" tem "$s" "COLIDE #25"
+confere "e o motivo é dito: erro, não colisão" tem "$s" "erro, não colisão"
 git push -q origin "HEAD:refs/heads/$R2" 2>/dev/null
 s="$(cp_ raia3 colisao 26)"; confere "reserva descartada com fatia fora da main na branch da raia segura o arquivo" tem "$s" "COLIDE #25"
-s="$(GH_FALHA=1 bash "$script" raia3 colisao 26 2>&1)"; rc=$?; confere "colisao com gh falhando não vira COLISAO-OK 0" bash -c '! printf "%s" "$1" | grep -q "COLISAO-OK 0"' _ "$s"
+s="$(cp_ raia3 reservas)"; confere "reservas diz que a descartada com fatia a caminho segura" tem "$s" "[DESCARTADA, segura]"
 s="$(cp_ raia2 fatias 13)"; rc=$?; confere "reserva sem fatias numeradas → PAROU 7, não '0/0 feitas'" test "$rc" = 7
 
 # === placar ========================================================================================

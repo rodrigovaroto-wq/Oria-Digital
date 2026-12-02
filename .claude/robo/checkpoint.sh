@@ -154,6 +154,33 @@ so_linha_da_migration() {
   ! printf '%s\n' "$d" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vq 'Migration mais nova'
 }
 
+# Há fatia da reserva #N (de <marca>) numa branch de trabalho da raia dona, fora da main?
+# 0 = sim, segura; 1 = não, livre. Na dúvida (gh, fetch ou origin/main falhando) responde 0 e
+# avisa no stderr: o lado seguro é segurar, mas o motivo não pode virar "colisão" calado
+# (revisor, verificação final dos ajustes). Cache por reserva: a descartada fica aberta para
+# sempre, e uma chamada ao gh por caminho multiplicava o risco de limite de uso.
+declare -A A_CAMINHO=()
+descartada_a_caminho() {
+  local rn="$1" rm="$2" re refs r
+  [ -n "${A_CAMINHO[$rn]:-}" ] && return "${A_CAMINHO[$rn]}"
+  A_CAMINHO[$rn]=0
+  case "$rm" in
+    '[raia 1]') re="^claude/robo-$data_re\$" ;;
+    '[raia 2]'|'[raia 3]') re="^claude/robo-${rm:6:1}-$data_re\$" ;;
+    *) echo "CHECKPOINT AVISO: reserva #$rn com marca $rm — tratada como presa" >&2; return 0 ;;
+  esac
+  git rev-parse -q --verify origin/main >/dev/null || { echo "CHECKPOINT AVISO: sem origin/main — reserva descartada #$rn tratada como presa" >&2; return 0; }
+  refs="$(gh api "repos/$repo/git/matching-refs/heads/claude/robo-" --jq '.[].ref')" \
+    || { echo "CHECKPOINT AVISO: gh falhou ao listar branches — reserva descartada #$rn tratada como presa (erro, não colisão)" >&2; return 0; }
+  for r in $(printf '%s\n' "$refs" | sed 's#^refs/heads/##' | grep -E "$re"); do
+    git fetch -q origin "refs/heads/$r" 2>/dev/null \
+      || { echo "CHECKPOINT AVISO: fetch de $r falhou — reserva descartada #$rn tratada como presa (erro, não colisão)" >&2; return 0; }
+    git log --format=%H -F --grep="Reserva: #$rn fatia" origin/main..FETCH_HEAD | grep -q . && return 0
+  done
+  A_CAMINHO[$rn]=1
+  return 1
+}
+
 # Dois caminhos da reserva se sobrepõem se são iguais ou se um é pasta (termina em /) que
 # contém o outro. Comparação literal: "$a"* entre aspas não expande glob.
 sobrepoe() {
@@ -489,28 +516,17 @@ case "$modo" in
     # As reservas abertas de TODAS as raias, paginadas, para o Plan e o integrador: por reserva,
     # um cabeçalho "#<issue> <título>" e os caminhos embaixo ("(sem lista de arquivos)" colide com tudo).
     todas="$(reservas_abertas)" || exit 7
-    printf '%s\n' "$todas" | awk -F'\t' 'NF && !visto[$1]++ { printf "#%s %s [%s]\n", $1, $4, ($5 == "concluida" ? "CONCLUÍDA" : ($5 == "descartada" ? "DESCARTADA" : "EM CURSO")) }
+    livres=" "
+    while IFS=$'\t' read -r rn rm _ _ re; do
+      [ "$re" = descartada ] || continue
+      case "$livres" in *" $rn "*|*" +$rn "*) continue ;; esac
+      if descartada_a_caminho "$rn" "$rm"; then livres="$livres+$rn "; else livres="$livres$rn "; fi
+    done <<< "$todas"
+    printf '%s\n' "$todas" | awk -F'\t' -v livres="$livres" 'NF && !visto[$1]++ { e = ($5 == "concluida" ? "CONCLUÍDA" : ($5 == "descartada" ? (index(livres, " " $1 " ") ? "DESCARTADA, livre" : "DESCARTADA, segura") : "EM CURSO")); printf "#%s %s [%s]\n", $1, $4, e }
       NF { printf "    %s\n", ($3 == "<sem-lista>" ? "(sem lista de arquivos)" : $3) }'
     echo "RESERVAS-OK $(printf '%s\n' "$todas" | awk -F'\t' 'NF { print $1 }' | sort -u | grep -c . || true)"
     ;;
   colisao)
-    # Há fatia da reserva #N (de <marca>) numa branch de trabalho da raia dona, fora da main?
-    # Na dúvida (gh, fetch ou origin/main falhando), responde SIM: o lado seguro é segurar.
-    descartada_a_caminho() {
-      local rn="$1" rm="$2" re refs r
-      case "$rm" in
-        '[raia 1]') re="^claude/robo-$data_re\$" ;;
-        '[raia 2]'|'[raia 3]') re="^claude/robo-${rm:6:1}-$data_re\$" ;;
-        *) return 0 ;;
-      esac
-      git rev-parse -q --verify origin/main >/dev/null || return 0
-      refs="$(gh api "repos/$repo/git/matching-refs/heads/claude/robo-" --jq '.[].ref')" || return 0
-      for r in $(printf '%s\n' "$refs" | sed 's#^refs/heads/##' | grep -E "$re"); do
-        git fetch -q origin "refs/heads/$r" 2>/dev/null || return 0
-        git log --format=%H -F --grep="Reserva: #$rn fatia" origin/main..FETCH_HEAD | grep -q . && return 0
-      done
-      return 1
-    }
     n="${3:?informe o número da issue de reserva}"
     quais="${4:-}"
     todas="$(reservas_abertas)" || exit 7
