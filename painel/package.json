@@ -1,0 +1,7 @@
+{
+  "name": "painel-oria",
+  "private": true,
+  "type": "module",
+  "description": "Painel de orquestração dos robôs Oria. Sem dependências: Node puro nas rotas, HTML puro na página.",
+  "engines": { "node": ">=20" }
+}

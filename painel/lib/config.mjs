@@ -1,0 +1,52 @@
+// O que o painel sabe sobre as raias. Uma fonte só: os nomes de branch, espelho e quadro são os
+// mesmos de `.claude/robo/checkpoint.sh` (função que escolhe a raia pelo nome da branch) e da ficha
+// `.claude/conhecimento/fichas/robo-em-turnos.md`. Mudou lá, muda aqui — o teste
+// `painel/test/config.test.mjs` lê o checkpoint.sh e reprova se os nomes divergirem.
+
+export const REPO = 'rodrigovaroto-wq/Oria-Digital';
+export const DONO = 'rodrigovaroto-wq';
+
+// Horários de São Paulo. Os da raia 1 são os das tarefas da conta pessoal; os outros, os da
+// tabela "Horários" da ficha. Mudança de horário é PR nos dois lugares.
+export const AGENTES = [
+  {
+    id: 'claude', nome: 'Claude', raia: '1', marca: '[raia 1]',
+    branch: /^claude\/robo-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo',
+    quadro: '.claude/robo/QUADRO.md',
+    agenda: [['Turno A', '07:40'], ['Turno B', '12:50'], ['Fechamento de reserva', '18:40']],
+  },
+  {
+    id: 'claudinho', nome: 'Claudinho', raia: '2', marca: '[raia 2]',
+    branch: /^claude\/robo-2-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo-2',
+    quadro: '.claude/robo/raias/2/QUADRO.md',
+    agenda: [['Turno A', '10:10'], ['Turno B', '15:20'], ['Fechamento de reserva', '20:40']],
+  },
+  {
+    id: 'claudao', nome: 'Claudão', raia: '3', marca: '[raia 3]',
+    branch: /^claude\/robo-3-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo-3',
+    quadro: '.claude/robo/raias/3/QUADRO.md',
+    agenda: [['Turno A', '05:10'], ['Turno B', '10:20'], ['Fechamento de reserva', '16:10']],
+  },
+];
+
+export const INTEGRADOR = {
+  id: 'integrador', nome: 'Integrador', marca: '[integrador]',
+  branch: /^claude\/robo-integrador-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo-integrador',
+  agenda: [['Junta os PRs aprovados', '04:30']],
+};
+
+// Batimento: a foto sai a cada 10 min enquanto o turno roda; menos de 15 min = vivo. É o mesmo
+// limiar que o /turno usa (passo 0.1) para dizer "outra sessão viva".
+export const VIVO_MIN = 15;
+
+// O plano: onde ler e como nomear as fases. O objetivo de cada fase é a frase curta do painel.
+export const PLANO = 'Business Plan/06_execucao/PLANO_DE_EXECUCAO.md';
+export const FASE_A = 'Business Plan/06_execucao/FASE_A_FONTES_PUBLICAS.md';
+export const FASES = [
+  { id: 'A', nome: 'Fase A · Fontes públicas grátis', objetivo: 'Dados públicos do book no banco, com data, estado e origem, sem custo novo.' },
+  { id: '0', nome: 'Fase 0 · Fundação', objetivo: 'Infraestrutura de produção do piloto, pronta antes do 1º mandato.' },
+  { id: '1', nome: 'Fase 1 · Piloto com a Partners', objetivo: 'Book, extração, agentes e portal, medidos num mandato real.' },
+  { id: '2', nome: 'Fase 2 · Restante da v1', objetivo: 'Pronto para o primeiro cliente além da Partners.' },
+  { id: '3', nome: 'Fase 3 · Evolução operacional', objetivo: 'Produção para vários clientes, com recuperação de desastre medida.' },
+  { id: '4', nome: 'Fase 4 · Arquitetura final', objetivo: 'Condicionada a gatilhos, parcerias e pareceres.' },
+];
