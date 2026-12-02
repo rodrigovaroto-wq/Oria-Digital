@@ -40,7 +40,9 @@ laço até R+2h55.
 - A janela do turno B termina em S+5h (raia 1: 17:50). A parada dura deixa 10 minutos para
   salvar.
 - O `send_later` do CI nunca é marcado para depois da parada dura.
-- A rede vê o batimento do B com 25 minutos ou mais (raia 1: 50 ou mais; raia 2: 20:15 → 20:40).
+- A rede vê o batimento do B com 20 minutos ou mais: a última foto do B é a `uma` do "Salvar e
+  sair", entre a parada dura e o fim da janela (S+4h50 a S+5h). Raia 2: 20:20 → 20:40 = 20 min;
+  raias 1 e 3: 50 min. O limite do batimento é 15 min: a folga mínima é de 5 min, na raia 2.
   A última foto sai no "Salvar e sair", entre a parada dura e o fim da janela.
 - O caminho "sem merge" **sempre fecha o PR**. O turno A de amanhã também fecha um PR
   esquecido. Assim, PR aberto nunca atravessa a noite.
@@ -70,7 +72,7 @@ cria branch quando não há nenhuma.
 3. O dia já fechou sem merge? Então encerre sem notificar:
 
    ```bash
-   grep -F "dia sem merge $(date -d '3 hours ago' +%F)" <quadro>
+   grep -F "dia sem merge $(date -d "@$(( $(cat /tmp/robo-inicio) - 10800 ))" -u +%F)" <quadro>
    ```
 
 4. Restaure (`/turno` passo 0.4) e ligue o checkpoint (`/turno` passo 0.5).
@@ -80,8 +82,12 @@ cria branch quando não há nenhuma.
 item possível, por exemplo) não vira PR:
 
 ```bash
-git -c core.quotePath=false diff --name-only origin/main...HEAD | grep -vxF -e <quadro> -e .claude/robo/QUADRO.md | grep -q . || echo so-quadro
+d="$(git -c core.quotePath=false diff --no-renames --name-only origin/main...HEAD)" && echo diff-ok && { printf '%s\n' "$d" | grep -vxF -e <quadro> -e .claude/robo/QUADRO.md | grep -q . || echo so-quadro; }
 ```
+
+Sem `diff-ok` → o `git diff` falhou (sem merge-base, por exemplo): regra 4 do `/turno`, nunca
+"nada a fechar". Um pipe sem `pipefail` imprimia `so-quadro` quando o diff morria, e uma branch
+com trabalho real não virava PR, calada (revisor, ciclo 1 das raias, reproduzido num clone raso).
 
 `so-quadro` → nada a fechar. Faça o "Salvar e sair" e encerre sem notificar. A branch segue para
 o próximo item.
@@ -136,7 +142,8 @@ git fetch -q origin main && git merge --no-edit origin/main
 
 ## 2. Revisão final independente — critério do dono: ZERO achados
 
-1. Grave o SHA que vai ser revisado: `git rev-parse HEAD > /tmp/robo-revisado`.
+1. Grave o SHA que vai ser revisado e a main com que ele foi atualizado:
+   `git rev-parse HEAD > /tmp/robo-revisado && git rev-parse origin/main > /tmp/robo-main-revisada`.
 2. Despache **dois** revisores em Opus, com o diff `origin/main...HEAD` (o dia inteiro):
    - `subagent_type: "revisor-defeito-silencioso"`, `model: "opus"`: a lente do defeito
      silencioso;
@@ -243,8 +250,13 @@ está no HEAD.
    409 se o head mudou no meio:
 
    ```bash
-   rev=$(cat /tmp/robo-revisado) && test -n "$rev" && head=$(gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> --jq .head.sha) && echo "revisado=$rev head=$head" && test "$head" = "$rev" && gh api -X PUT repos/rodrigovaroto-wq/Oria-Digital/pulls/<N>/merge -f merge_method=merge -f sha="$rev"
+   rev=$(cat /tmp/robo-revisado) && test -n "$rev" && base=$(cat /tmp/robo-main-revisada) && test -n "$base" && main=$(git ls-remote origin refs/heads/main | cut -f1) && head=$(gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> --jq .head.sha) && echo "revisado=$rev head=$head main-revisada=$base main=$main" && test "$head" = "$rev" && test "$main" = "$base" && gh api -X PUT repos/rodrigovaroto-wq/Oria-Digital/pulls/<N>/merge -f merge_method=merge -f sha="$rev"
    ```
+
+   **A main andou desde a revisão** (`main` diferente de `main-revisada`)? Outra raia entrou na
+   main. O `sha=` só protege o head do PR; o merge juntaria a branch com uma main que ninguém
+   revisou junto, e o CI rodou contra a main velha (revisor, ciclo 1 das raias). **Volte ao
+   passo 1**: atualizar, portões, revisão e CI no SHA novo. Nunca funda por cima.
 
    Use `merge`, não `squash`: só o commit de merge preserva uma fatia por commit (regra 6).
 5. **Confira:** `gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> --jq .merged` precisa
@@ -259,7 +271,10 @@ rede ou ciclo 3 com achados:
    gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> -f state=closed
    ```
 
-2. Escreva no `<quadro>` `dia sem merge AAAA-MM-DD — <motivo>`, com a data de São Paulo, `date -d '3 hours ago' +%F` (regra 5 do `/turno`). O
+2. Escreva no `<quadro>` `dia sem merge AAAA-MM-DD — <motivo>`, com a data de São Paulo **do
+   início da sessão**, `date -d "@$(( $(cat /tmp/robo-inicio) - 10800 ))" -u +%F`. A rede da
+   raia 2 para às 23:30; um atraso depois da meia-noite gravaria a data de amanhã, e a rede de
+   amanhã encerraria calada achando o dia já fechado. O
    registro faz a rede da raia não repetir o dia. As reservas seguem abertas: a branch continua.
 3. Faça o "Salvar e sair" (`/turno` passo 4.2). Se o push for recusado, a regra 3 manda.
 4. `PushNotification`: "Oria raia <N>: dia sem merge — <motivo curto>. Detalhe no quadro da raia."
