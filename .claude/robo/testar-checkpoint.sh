@@ -94,6 +94,13 @@ echo q2 > .claude/robo/QUADRO.md; git commit -qm quadro -- .claude/robo/QUADRO.m
 clone c3 "$R1"; cd "$base/c3"
 s="$(cp_ "$R1" restaurar)"; rc=$?
 confere "foto com fatia que não está na ponta → PAROU 11 (não descarta)" test "$rc" = 11
+# O mesmo arranjo com a fatia num caminho com espaço: o `-- $mudados` sem aspas o partia em dois,
+# e o restaurar descartava a fatia como "foto velha".
+cd "$base/c1"; mkdir -p "Business Plan"; echo fatia > "Business Plan/p.md"; cp_ "$R1" uma >/dev/null; rm -r "Business Plan"
+echo q3 > .claude/robo/QUADRO.md; git commit -qm quadro2 -- .claude/robo/QUADRO.md; git push -q 2>/dev/null
+cd "$base/c3"; git fetch -q; git merge -q --ff-only "origin/$R1"
+s="$(cp_ "$R1" restaurar)"; rc=$?
+confere "fatia em caminho com espaço que não está na ponta → PAROU 11 (não descarta)" test "$rc" = 11
 cd "$base/c1"; cp_ "$R1" uma >/dev/null
 cd "$base/c3"; git fetch -q; git merge -q --ff-only "origin/$R1"; echo d > d.txt; git add d.txt; git commit -qm "fatia 2"; git push -q 2>/dev/null
 s="$(cp_ "$R1" restaurar)"; confere "foto velha já coberta → IGNORADA" tem "$s" "IGNORADA: foto velha"

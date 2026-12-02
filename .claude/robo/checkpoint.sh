@@ -240,8 +240,11 @@ case "$modo" in
         # ponta. O "Salvar e sair" commita SÓ o QUADRO por cima de uma fatia aberta; se a foto
         # `uma` não sai depois (corte, push recusado), a fatia só existe nesta foto — e a 1ª
         # versão a descartava como "velha" (reproduzido pelo revisor, 02/12/2026).
-        mudados="$(git diff --name-only "$pai" "$foto")"
-        if [ -z "$mudados" ] || git diff --quiet "$foto" "$ponta" -- $mudados; then
+        # Um caminho por elemento do array: `-- $mudados` sem aspas partia "Business Plan/p.md" em
+        # "Business" + "Plan/p.md", nenhum casava, o diff dava "igual" e a fatia aberta era
+        # descartada como foto velha (revisor, ciclo 1 das raias, 02/12/2026, reproduzido).
+        mapfile -t mudados < <(git -c core.quotePath=false diff --no-renames --name-only "$pai" "$foto")
+        if [ "${#mudados[@]}" -eq 0 ] || git diff --quiet "$foto" "$ponta" -- "${mudados[@]}"; then
           echo "IGNORADA: foto velha, já coberta por commits"; exit 0
         fi
         parou "a foto tem mudanças que não estão na ponta (fatia aberta de um turno cortado?) — o dono decide; foto $foto" 11
