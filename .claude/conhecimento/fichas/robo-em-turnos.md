@@ -221,7 +221,9 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   ela. `.claude/memory/MEMORY.md` e `Business Plan/07_decisoes/README.md` são de acréscimo: não
   se reservam e, num conflito, ficam as duas entradas. Perguntas e bloqueios se leem paginados
   (`checkpoint.sh perguntas`), como as reservas.
-- **O PR leva no título só as reservas concluídas** (comentário `[robô] concluído` na reserva).
+- **O PR leva no título só as reservas concluídas** (seção `## Concluída` no corpo da reserva,
+  escrita ao commitar a última fatia; o modo `reservas` a mostra `[CONCLUÍDA]`). Um comentário
+  não servia: nenhum leitor do script lê comentários.
   Com todas as abertas no título, o merge de um dia fechava a reserva de um item pela metade, e
   a raia perdia os arquivos dele no meio (ciclo 3 de revisão).
 - **A reserva só fecha quando a consolidação dela está na main.** Fechada no merge do PR da

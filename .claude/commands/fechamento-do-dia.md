@@ -46,7 +46,6 @@ laço até R+2h55.
   última revisão terminar até a parada dura. A parada só é conferida entre passos; um despacho
   de revisão de 60 min começado em S+4h10 empurra a foto para depois de S+5h, e a rede da raia 2
   lê "batimento vivo", notifica e encerra. Não medido: a calibração da 1ª semana mostra.
-  A última foto sai no "Salvar e sair", entre a parada dura e o fim da janela.
 - O caminho "sem merge" **sempre fecha o PR**. O turno A de amanhã também fecha um PR
   esquecido. Assim, PR aberto nunca atravessa a noite.
 
@@ -184,8 +183,16 @@ e recusado é a regra 3. Use o template, a trilha, as fatias, medido × suposto 
 à mão. Cole a saída literal dos revisores do ciclo zero, com o SHA de `/tmp/robo-revisado`. O
 corpo do PR vai num arquivo em `/tmp`.
 
-**O título traz a raia e só as reservas CONCLUÍDAS nesta branch**: as da sua raia com o
-comentário `[robô] concluído` (`/turno` passo 2). Ex.: `robô raia 2 — 2026-12-03 — reservas
+**O título traz a raia e só as reservas CONCLUÍDAS nesta branch.** Antes, confira se falta
+marcar alguma: reserva da sua raia `[EM CURSO]` cujo item tem todas as fatias commitadas nesta
+branch e nenhum bloqueio aberto → marque-a agora, como no `/turno` passo 2. Depois liste:
+
+```bash
+bash .claude/robo/checkpoint.sh <sel> reservas
+```
+
+Entram no título as da sua `<marca>` com `[CONCLUÍDA]` (sem `RESERVAS-OK` → caminho "sem
+merge": erro não é "nenhuma reserva"). Ex.: `robô raia 2 — 2026-12-03 — reservas
 #341 #345`. É pelo `#<n>` no título que o integrador fecha a reserva, e ele não distingue item
 pela metade: reserva de item que continua amanhã, ou bloqueado, **não** entra no título — se
 entrasse, fecharia com o merge, e a raia perderia os arquivos do item no meio dele (o `fora`

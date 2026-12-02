@@ -236,6 +236,11 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      muda no plano>`, registre a decisão em "Respondidas" no `<quadro>` e feche a issue
      (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -f state=closed`).
      A decisão entra no registro de decisões pelo `/fechar`.
+     **Bloqueio por FORA respondido com "ampliar"?** Faça a ampliação aqui, **antes** de fechar
+     a issue (passo 2, "Ampliar"). `COLISAO-OK 0` → feche e siga; o item volta a ser "em curso"
+     e a fatia guardada em `claude/robo-salvo-bloqueio-<n>` pode ser trazida de volta com
+     `git fetch -q origin claude/robo-salvo-bloqueio-<n> && git restore --source=FETCH_HEAD -- <arquivos>`. COLIDE → não feche: siga o caminho
+     "Ambígua" com o COLIDE no comentário.
    - **Ambígua ou contraditória.** Comente `[robô] dúvida sobre a sua resposta:` com as
      leituras possíveis e qual você seguiria. Deixe a issue aberta e notifique. Nunca adivinhe.
 
@@ -256,7 +261,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    ```
 
    Ele pagina a API (o endpoint mistura PRs e vem do mais novo ao mais antigo), imprime cada
-   reserva com o título e os caminhos, e termina com `RESERVAS-OK <n>`. Sem essa linha, ou com
+   reserva com o título, o estado (`[CONCLUÍDA]` ou `[EM CURSO]`) e os caminhos, e termina com
+   `RESERVAS-OK <n>`. Sem essa linha, ou com
    `CHECKPOINT PAROU`, pare e notifique: erro não é "nenhuma reserva".
 
    Despache `subagent_type: "Plan"` com `model: "opus"`. Entregue:
@@ -270,8 +276,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    - a regra de `Arquitetura do Sistema/5 Prompts/03-onda-paralela.md` §1 e §2, colada.
 
    Peça:
-   - **reserva aberta da sua raia com item não terminado (sem o comentário `[robô] concluído`,
-     passo 1.6) e SEM `Robô: bloqueio —` aberto da
+   - **reserva aberta da sua raia `[EM CURSO]` (passo 1.6) e SEM `Robô: bloqueio —` aberto da
      sua raia sobre ele?** Continue nela: o mesmo item, as fatias que faltam e a lista de
      arquivos dela. Item com bloqueio aberto está bloqueado como qualquer outro: a reserva
      fica aberta (os arquivos seguem dele) e o Plan escolhe outro;
@@ -346,10 +351,10 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
 5. **Item descartado** (revertido, ou o dono mandou parar) → libere a reserva do mesmo jeito,
    com `[robô] liberada — <motivo>`. Reserva concluída **não** se fecha aqui: quem a fecha é o
    integrador, quando o PR que a contém entra na main.
-6. **Item terminado** (todas as fatias commitadas e empurradas, sem bloqueio aberto) → comente
-   na reserva `[robô] concluído — <sha do último commit do item>`. É esse comentário que diz ao
-   Plan que a reserva não é mais "item não terminado", e ao fechamento que ela entra no título
-   do PR (`/fechamento-do-dia` passo 3). Sem ele, a reserva segue como item em curso.
+6. **Concluída ou em curso.** A reserva diz o estado do item no próprio corpo: com a seção
+   `## Concluída`, o `reservas` a mostra `[CONCLUÍDA]`; sem ela, `[EM CURSO]`. O Plan só continua
+   `[EM CURSO]`; o fechamento só põe `[CONCLUÍDA]` no título do PR, e é pelo título que o
+   integrador fecha a reserva. Quem marca é o passo 2, ao commitar a última fatia do item.
 
 ## 2. Executar
 
@@ -358,6 +363,14 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
 - "Pergunte ANTES" vira o passo 3 deste arquivo.
 - **Não abra PR.** O PR é do `/fechamento-do-dia`.
 - **Não faça `git fetch` da branch do robô** depois do passo 0. Os pushes seguem as regras 2 e 3.
+- **Commitou e empurrou a última fatia do item** (sem bloqueio aberto dele)? Marque a reserva
+  como concluída, na hora, acrescentando a seção ao corpo:
+
+  `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<n> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Concluída\n%s\n' "$(git rev-parse HEAD)" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@- --jq .number < /tmp/robo-reserva.md`
+
+  Tem de imprimir o número da issue. Sem isso (o `test -s` falhou ou o PATCH foi recusado) →
+  notifique e anote no `<quadro>`; o fechamento tenta de novo (passo 3 de lá). Sem a marca, a
+  reserva fica `[EM CURSO]`, o PR sai sem ela no título, e ela nunca fecha.
 - **Antes de cada commit de fatia, confira a reserva:**
 
   ```bash
@@ -373,13 +386,15 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
        `Robô: bloqueio — <item> tocou arquivo fora da reserva <marca>` (passo 3), com as linhas
        `FORA` e as alternativas: ampliar a reserva (se o arquivo não estiver reservado por
        outra raia), refazer a fatia sem ele, ou o dono decidir. **Ampliar**, se o dono
-       escolher: guarde o corpo atual
-       (`gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<n> --jq .body > /tmp/robo-reserva-antes.md`),
+       escolher (quem executa é o passo 0.7, ao ler a resposta): guarde o corpo atual e confira
+       que guardou
+       (`gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<n> --jq .body > /tmp/robo-reserva-antes.md && test -s /tmp/robo-reserva-antes.md`;
+       sem isso, não edite nada: o arquivo vazio devolveria um corpo vazio),
        edite a seção "Arquivos" e rode `bash .claude/robo/checkpoint.sh <sel> colisao <n> todas`
        (o caminho novo se compara também com as reservas mais novas). `COLISAO-OK 0` → feito.
        Qualquer outra saída → **devolva o corpo guardado**
        (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@- < /tmp/robo-reserva-antes.md`)
-       e comente o COLIDE no bloqueio, que segue aberto. Corpo ampliado e não devolvido deixava o
+       e comente o COLIDE no bloqueio, que o 0.7 deixa aberto. Corpo ampliado e não devolvido deixava o
        `fora` aceitar um arquivo de outra raia, calado (revisor, ciclo 3 das raias).
     2. Guarde a fatia fora do espelho e tire-a da árvore. Sem isso, o próximo turno a
        restauraria e abriria o mesmo bloqueio todo dia:
