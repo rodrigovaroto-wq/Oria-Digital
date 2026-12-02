@@ -168,7 +168,9 @@ git fetch -q origin main && git merge --no-edit origin/main
    revisor, e a caixa dos revisores no passo 5 conta esse achado como zero.
 5. **O critério do dono** (02/12/2026, ao ligar o merge automático; antes era zero achados de
    qualquer severidade): somando os dois revisores, deduplicado, **nenhum CRÍTICO, ALTO ou
-   MÉDIO, e no máximo 2 BAIXO**.
+   MÉDIO, e no máximo 2 BAIXO**. Na deduplicação, o mesmo achado com severidades diferentes
+   conta pela **maior**: um MÉDIO de um revisor e BAIXO do outro é MÉDIO. O executor nunca
+   rebaixa severidade; só um terceiro revisor declara um achado falso (passo 2.4).
    - CRÍTICO, ALTO ou MÉDIO, ou 3 BAIXO ou mais → corrija cada achado como fatia (commit +
      `git push`) e **volte ao passo 1**, que roda os portões de novo. Corrija os BAIXO também,
      enquanto o ciclo já vai rodar de novo.
