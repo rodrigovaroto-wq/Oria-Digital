@@ -11,7 +11,8 @@
 #   bash .claude/robo/checkpoint.sh -        hora HH:MM  hora de SP agora, e se HH:MM já passou
 #   bash .claude/robo/checkpoint.sh <raia>   lista       as branches de trabalho DESTA raia (erro ≠ vazio)
 #   bash .claude/robo/checkpoint.sh <branch> fora        arquivos mudados fora das reservas da raia
-#   bash .claude/robo/checkpoint.sh <raia>   colisao N   a reserva #N bate em reserva mais antiga?
+#   bash .claude/robo/checkpoint.sh <raia>   colisao N [todas]  a reserva #N bate em reserva mais antiga (ou em qualquer outra)?
+#   bash .claude/robo/checkpoint.sh <raia>   perguntas   perguntas e bloqueios abertos do robô (paginados)
 #   bash .claude/robo/checkpoint.sh <raia>   reservas    as reservas abertas de todas as raias (paginadas)
 #   bash .claude/robo/checkpoint.sh <branch> guardar N   a fatia parada por FORA vai para claude/robo-salvo-bloqueio-N
 #
@@ -132,6 +133,26 @@ compartilhado() {
   return 1
 }
 
+# Arquivos de ACRÉSCIMO: toda raia acrescenta uma entrada (o índice da memória, o registro de
+# decisões). Reservá-los serializava as raias — a primeira que os listasse ganhava todas as
+# colisões enquanto a reserva estivesse aberta (revisor, ciclo 2 das raias). Não contam na
+# reserva, a raia pode editá-los, e num conflito de merge as duas entradas ficam.
+acrescimo() {
+  case "$1" in
+    .claude/memory/MEMORY.md|"Business Plan/07_decisoes/README.md") return 0 ;;
+  esac
+  return 1
+}
+
+# A única mudança de raia aceita no ESTADO.md: a linha "Migration mais nova". O Supabase/test/run.sh
+# do CI reprova o PR com migration nova se o ESTADO.md não a cita; com o ESTADO.md proibido, item
+# com migration nunca fechava (revisor, ciclo 2 das raias). Toda linha +/− do diff tem de ser essa.
+so_linha_da_migration() {
+  local d
+  d="$( { git diff --no-renames -U0 origin/main...HEAD -- ESTADO.md && git diff --no-renames -U0 HEAD -- ESTADO.md; } )" || return 1
+  ! printf '%s\n' "$d" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vq 'Migration mais nova'
+}
+
 # Dois caminhos da reserva se sobrepõem se são iguais ou se um é pasta (termina em /) que
 # contém o outro. Comparação literal: "$a"* entre aspas não expande glob.
 sobrepoe() {
@@ -147,19 +168,28 @@ sobrepoe() {
 SEM='<sem-lista>'
 # Uma reserva sem caminho nenhum sai com "<sem-lista>" — ela existe, e "não li a lista" não pode
 # virar "a lista não pede nada".
+# As issues abertas (sem PRs), paginadas de verdade, passadas pelo filtro jq do argumento. O
+# endpoint conta PRs junto e vem do mais novo ao mais antigo: com mais de 100 abertos, a 1ª página
+# perdia as MAIS ANTIGAS — reservas que ganham o desempate, bloqueios que travam o merge (revisor,
+# ciclos 1 e 2 das raias). Teto explícito de 10 páginas (1.000 abertos): acima, para.
+issues_abertas() {
+  local p pagina saida=""
+  for p in 1 2 3 4 5 6 7 8 9 10 11; do
+    [ "$p" -le 10 ] || parou "mais de 1.000 issues e PRs abertos — o teto da listagem" 7
+    pagina="$(gh api "repos/$repo/issues?state=open&per_page=100&page=$p")" || parou "gh api das issues falhou (página $p)" 7
+    [ "$(printf '%s' "$pagina" | jq 'length')" -gt 0 ] || break
+    saida="$saida$(printf '%s' "$pagina" | jq -r ".[] | select(.pull_request | not) | $1")
+" || parou "jq das issues falhou" 7
+  done
+  printf '%s' "$saida"
+}
+
 reservas_abertas() {
-  local linhas pagina p n t b titulo corpo m caminhos c
+  local linhas pagina p n t b titulo corpo m caminhos c tipo
   # Paginado de verdade: o endpoint conta PRs junto e vem do mais novo ao mais antigo, então com
   # mais de 100 abertos as reservas MAIS ANTIGAS sumiam — justamente as que ganham o desempate
   # (revisor, ciclo 1 das raias). Teto explícito de 10 páginas (1.000 abertos): acima, para.
-  linhas=""
-  for p in 1 2 3 4 5 6 7 8 9 10 11; do
-    [ "$p" -le 10 ] || parou "mais de 1.000 issues e PRs abertos — o teto das reservas" 7
-    pagina="$(gh api "repos/$repo/issues?state=open&per_page=100&page=$p")" || parou "gh api das reservas falhou (página $p)" 7
-    [ "$(printf '%s' "$pagina" | jq 'length')" -gt 0 ] || break
-    linhas="$linhas$(printf '%s' "$pagina" | jq -r '.[] | select(.pull_request | not) | select(.title | startswith("Robô: trabalho —")) | "\(.number)\t\(.title | @base64)\t\((.body // "") | @base64)"')
-" || parou "jq das reservas falhou" 7
-  done
+  linhas="$(issues_abertas 'select(.title | startswith("Robô: trabalho —")) | "\(.number)\t\(.title | @base64)\t\((.body // "") | @base64)"')" || exit 7
   while IFS=$'\t' read -r n t b; do
     [ -n "$n" ] || continue
     titulo="$(printf '%s' "$t" | base64 -d)"; corpo="$(printf '%s' "$b" | base64 -d)"
@@ -172,9 +202,19 @@ reservas_abertas() {
       # Forma do caminho (revisor, ciclo 1: `N8N/lib` contra `N8N/lib/a.mjs` dava COLISAO-OK 0):
       # `./` sai; pasta que existe na main sem `/` no fim ganha o `/`; glob não é comparável e
       # vira "<sem-lista>" — colide com tudo e não cobre nada no fora.
+      # `[` NÃO é glob aqui: as rotas dinâmicas do Next (`portal/src/app/casos/[id]/`, 56 dos 206
+      # arquivos de portal/src em 02/12/2026) viravam "<sem-lista>" e todo item do portal nelas
+      # dava FORA no próprio arquivo reservado (revisor, ciclo 2 das raias). Pasta que ainda não
+      # existe na main e cujo último nome não tem ponto (`N8N/novo`) é pasta: sem isso, ela não
+      # colidia com `N8N/novo/b.mjs` (revisor, ciclo 2).
       while [ "${c#./}" != "$c" ]; do c="${c#./}"; done
-      case "$c" in *'*'*|*'?'*|*'['*) c="$SEM" ;; esac
-      if [ "$c" != "$SEM" ] && [ "${c%/}" = "$c" ] && [ "$(git cat-file -t "origin/main:$c" 2>/dev/null)" = tree ]; then c="$c/"; fi
+      case "$c" in *'*'*|*'?'*) c="$SEM" ;; esac
+      if [ "$c" != "$SEM" ] && [ "${c%/}" = "$c" ]; then
+        tipo="$(git cat-file -t "origin/main:$c" 2>/dev/null || true)"
+        if [ "$tipo" = tree ]; then c="$c/"
+        elif [ -z "$tipo" ]; then case "${c##*/}" in *.*) ;; *) c="$c/" ;; esac
+        fi
+      fi
       printf '%s\t%s\t%s\t%s\n' "$n" "$m" "$c" "$titulo"
     done
   done <<< "$linhas"
@@ -335,7 +375,9 @@ case "$modo" in
       # escreve é o integrador. Sem esta acusação, o estado-e-handoff (que por definição edita os
       # dois) passava com FORA-OK 0 (revisor, ciclo 1 das raias).
       [ "$f" = .claude/conhecimento/grafo.jsonl ] && continue
+      [ "$f" = ESTADO.md ] && so_linha_da_migration && continue
       compartilhado "$f" && { echo "FORA $f"; fora=$((fora + 1)); continue; }   # nem reservado vale
+      acrescimo "$f" && continue
       [ "$f" = "$quadro" ] && continue
       # A "Fila do dono" mora só no quadro da raia 1, e as raias 2 e 3 escrevem nela.
       [ "$f" = .claude/robo/QUADRO.md ] && continue
@@ -355,8 +397,24 @@ case "$modo" in
     # e nenhum `lista` a confunde com branch de trabalho.
     n="${3:?informe o número da issue de bloqueio}"
     [[ "$n" =~ ^[0-9]+$ ]] || parou "número de issue inválido: $n" 2
-    espelho="claude/robo-salvo-bloqueio-$n"
+    # Nunca sobrescreve: o segundo FORA do mesmo item, com o mesmo número de issue, apagava a
+    # fatia guardada pelo primeiro (push -f; revisor, ciclo 2). Cada guarda ganha um sufixo livre.
+    espelho="claude/robo-salvo-bloqueio-$n"; k=1
+    while true; do
+      git ls-remote --exit-code origin "refs/heads/$espelho" >/dev/null 2>&1; rc=$?
+      [ "$rc" -eq 2 ] && break
+      [ "$rc" -eq 0 ] || parou "não consegui consultar $espelho (ls-remote saiu com $rc)" 7
+      k=$((k + 1)); espelho="claude/robo-salvo-bloqueio-$n-$k"
+      [ "$k" -le 20 ] || parou "20 guardas para a issue #$n — o dono decide" 7
+    done
     fotografar && echo "GUARDADA em $espelho"
+    ;;
+  perguntas)
+    # As perguntas e bloqueios abertos do robô (título "Robô:", menos as reservas), de TODAS as
+    # raias, paginados: "#<n> <título>". Quem é de qual raia diz a marca no fim do título.
+    p="$(issues_abertas 'select(.title | startswith("Robô:")) | select(.title | startswith("Robô: trabalho —") | not) | "#\(.number) \(.title)"')" || exit 7
+    printf '%s\n' "$p" | grep . || true
+    echo "PERGUNTAS-OK $(printf '%s\n' "$p" | grep -c . || true)"
     ;;
   reservas)
     # As reservas abertas de TODAS as raias, paginadas, para o Plan e o integrador: por reserva,
@@ -368,6 +426,7 @@ case "$modo" in
     ;;
   colisao)
     n="${3:?informe o número da issue de reserva}"
+    quais="${4:-}"
     todas="$(reservas_abertas)" || exit 7
     minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v n="$n" '$1 == n')"
     [ -n "$minhas" ] || parou "a reserva #$n não está entre as issues abertas \"Robô: trabalho —\"" 7
@@ -379,13 +438,15 @@ case "$modo" in
     colide=" "
     while IFS=$'\t' read -r on om oc _; do
       [ -n "$on" ] || continue
-      [ "$on" -lt "$n" ] && [ "$om" != "$marca" ] || continue
+      # `todas` (3º argumento): depois de AMPLIAR a reserva, os caminhos novos se comparam também
+      # com as reservas mais novas, que já passaram no colisao delas sem vê-los (revisor, ciclo 2).
+      { [ "$on" -lt "$n" ] || [ "$quais" = todas ]; } && [ "$on" != "$n" ] && [ "$om" != "$marca" ] || continue
       while IFS=$'\t' read -r _ _ mc _; do
         if [ "$oc" = "$SEM" ] || [ "$mc" = "$SEM" ]; then
           echo "COLIDE #$on $om — uma das duas reservas não tem lista de arquivos"; colide="$colide$on "; continue
         fi
-        compartilhado "$oc" && continue
-        compartilhado "$mc" && continue
+        compartilhado "$oc" || acrescimo "$oc" && continue
+        compartilhado "$mc" || acrescimo "$mc" && continue
         sobrepoe "$mc" "$oc" && { echo "COLIDE #$on $om — $mc × $oc"; colide="$colide$on "; }
       done <<< "$minhas"
     done <<< "$todas"

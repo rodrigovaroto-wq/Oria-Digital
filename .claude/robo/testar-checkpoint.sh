@@ -6,9 +6,11 @@
 #   bash .claude/robo/testar-checkpoint.sh <outro-script.sh>  testa outra versão (a de antes, p. ex.)
 #
 # Três seções, contadas à parte, porque cada uma prova uma coisa diferente:
-#   raia1    os cenários da ficha `robo-em-turnos`, com os nomes de hoje. A versão de antes das raias
-#            (git show 8621097:.claude/robo/checkpoint.sh) passa nesta seção inteira: é a prova de
-#            que "/turno A" e "/turno B" sem raia se comportam como antes.
+#   raia1    os cenários da ficha `robo-em-turnos`, com os nomes de antes das raias. A versão de uma
+#            raia só (git show 8621097:.claude/robo/checkpoint.sh) passa 28 dos 32: é a prova de que
+#            "/turno A" e "/turno B" sem raia se comportam como antes. Os 4 que ela reprova são
+#            correções medidas nesta montagem, não regressões: a fatia aberta em caminho com espaço
+#            no `restaurar` (1) e a hora-limite depois da meia-noite (3).
 #   raias    duas raias ao mesmo tempo. A versão de antes TEM de reprovar aqui (regra 2: o
 #            invariante foi medido não-vazio).
 #   reservas os modos `fora` e `colisao`, que não existiam antes.
@@ -58,7 +60,8 @@ novo_remoto() { # um remoto bare com a main e um clone de trabalho em $base/<nom
   git init -q --bare "$REMOTO"
   git clone -q "$REMOTO" "$base/c0" 2>/dev/null
   (cd "$base/c0" && git switch -q -c main && echo base > a.txt && mkdir -p .claude/robo/raias/2 \
-    && echo q > .claude/robo/QUADRO.md && echo q2 > .claude/robo/raias/2/QUADRO.md && echo e > ESTADO.md \
+    && echo q > .claude/robo/QUADRO.md && echo q2 > .claude/robo/raias/2/QUADRO.md \
+    && printf '# Estado\n> **Migration mais nova: 0304_x.sql.**\n' > ESTADO.md \
     && git add -A && git commit -qm base && git push -q origin main)
 }
 clone() { # clone <nome> <branch>: clone novo, na branch (criada da main se não existe no remoto)
@@ -184,6 +187,9 @@ jq -n \
   --arg b15 "Sem a seção de arquivos." \
   --arg b16 "$(corpo P '- `./N8N/lib`')" \
   --arg b17 "$(corpo Q '- `N8N/lib/b.mjs`')" \
+  --arg b18 "$(corpo R '- `portal/src/app/casos/[id]/page.tsx`')" \
+  --arg b19 "$(corpo S '- `N8N/novo`')" \
+  --arg b20 "$(corpo T '- `N8N/novo/b.mjs`')" \
   '[{number:10,title:"Robô: trabalho — X [raia 1]",body:$b10},
     {number:11,title:"Robô: trabalho — Y [raia 2]",body:$b11},
     {number:12,title:"Robô: trabalho — Z [raia 2]",body:$b12},
@@ -191,7 +197,11 @@ jq -n \
     {number:14,title:"Robô: trabalho — PR [raia 3]",body:$b12,pull_request:{}},
     {number:15,title:"Robô: trabalho — W [raia 3]",body:$b15},
     {number:16,title:"Robô: trabalho — P [raia 1]",body:$b16},
-    {number:17,title:"Robô: trabalho — Q [raia 3]",body:$b17}]' > "$GH_ISSUES"
+    {number:17,title:"Robô: trabalho — Q [raia 3]",body:$b17},
+    {number:18,title:"Robô: trabalho — R [raia 2]",body:$b18},
+    {number:19,title:"Robô: trabalho — S [raia 1]",body:$b19},
+    {number:20,title:"Robô: trabalho — T [raia 3]",body:$b20},
+    {number:21,title:"Robô: qual fonte? [raia 2]",body:"x"}]' > "$GH_ISSUES"
 novo_remoto
 (cd "$base/c0" && mkdir -p N8N/lib && echo z > N8N/lib/z.mjs && git add -A && git commit -qm lib && git push -q origin main 2>/dev/null)
 clone f2 "$R2"; cd "$base/f2"
@@ -202,7 +212,7 @@ confere "e só ela (a #11 é da mesma raia)" tem "$s" "COLISAO-OK 1"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 colisao 12 2>&1)"
 confere "reserva mais antiga na 2ª página da API ainda colide" tem "$s" "COLIDE #10"
 s="$(GH_POR_PAGINA=2 bash "$script" raia2 reservas 2>&1)"
-confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 6"
+confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 9"
 confere "reservas traz o título (o item)" tem "$s" "#12 Robô: trabalho — Z [raia 2]"
 confere "reserva sem lista aparece como tal" tem "$s" "    (sem lista de arquivos)"
 s="$(GH_FALHA=1 bash "$script" raia2 reservas 2>&1)"; rc=$?
@@ -239,6 +249,28 @@ git switch -q "$R2"
 cd "$base/f1"
 s="$(GH_FALHA=1 bash "$script" "$R1" fora 2>&1)"; rc=$?
 confere "gh falho no fora → exit 7, sem FORA-OK" test "$rc" = 7
+
+# --- ciclo 2 das raias: rota [id], pasta nova, migração, acréscimo, colisao todas, guardar, perguntas
+clone f3 "$R2"; cd "$base/f3"; git fetch -q origin main
+s="$(cp_ raia2 reservas)"; confere "rota [id] do Next é caminho, não glob" tem "$s" "portal/src/app/casos/[id]/page.tsx"
+s="$(cp_ raia3 colisao 20)"; confere "pasta nova sem / (N8N/novo) colide com arquivo dentro dela" tem "$s" "COLIDE #19"
+s="$(cp_ raia2 colisao 11)"; confere "sem 'todas', reserva mais nova não conta" tem "$s" "COLISAO-OK 0"
+s="$(cp_ raia2 colisao 11 todas)"; confere "com 'todas' (reserva ampliada), a mais nova de outra raia conta" tem "$s" "COLIDE #16"
+mkdir -p "portal/src/app/casos/[id]" .claude/memory; echo p > "portal/src/app/casos/[id]/page.tsx"; echo m > .claude/memory/MEMORY.md
+sed -i 's/0304_x/0306_y/' ESTADO.md
+s="$(cp_ "$R2" fora)"
+confere "arquivo em rota [id] reservado não é FORA" bash -c '! printf "%s" "$1" | grep -q "FORA portal"' _ "$s"
+confere "trocar só a linha 'Migration mais nova' do ESTADO.md não é FORA (o run.sh do CI exige)" bash -c '! printf "%s" "$1" | grep -q "FORA ESTADO.md"' _ "$s"
+confere "índice da memória é acréscimo, não FORA" tem "$s" "FORA-OK 0"
+echo "outra linha" >> ESTADO.md
+s="$(cp_ "$R2" fora)"; confere "qualquer outra linha no ESTADO.md continua FORA" tem "$s" "FORA ESTADO.md"
+s1="$(cp_ "$R2" guardar 98)"; s2="$(cp_ "$R2" guardar 98)"
+confere "a 2ª guarda da mesma issue vai para outro nome" tem "$s2" "GUARDADA em claude/robo-salvo-bloqueio-98-2"
+confere "e a 1ª continua lá" existe_remoto claude/robo-salvo-bloqueio-98
+s="$(GH_POR_PAGINA=2 bash "$script" raia2 perguntas 2>&1)"
+confere "perguntas pagina e não mistura reservas" tem "$s" "PERGUNTAS-OK 2"
+confere "perguntas traz a de outra página" tem "$s" "#21 Robô: qual fonte? [raia 2]"
+s="$(GH_FALHA=1 bash "$script" raia2 perguntas 2>&1)"; rc=$?; confere "gh falho nas perguntas → exit 7" test "$rc" = 7
 
 # === placar ========================================================================================
 falhou=0
