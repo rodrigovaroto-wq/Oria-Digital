@@ -378,7 +378,7 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
        edite a seção "Arquivos" e rode `bash .claude/robo/checkpoint.sh <sel> colisao <n> todas`
        (o caminho novo se compara também com as reservas mais novas). `COLISAO-OK 0` → feito.
        Qualquer outra saída → **devolva o corpo guardado**
-       (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@/tmp/robo-reserva-antes.md`)
+       (`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<n> -F body=@- < /tmp/robo-reserva-antes.md`)
        e comente o COLIDE no bloqueio, que segue aberto. Corpo ampliado e não devolvido deixava o
        `fora` aceitar um arquivo de outra raia, calado (revisor, ciclo 3 das raias).
     2. Guarde a fatia fora do espelho e tire-a da árvore. Sem isso, o próximo turno a
