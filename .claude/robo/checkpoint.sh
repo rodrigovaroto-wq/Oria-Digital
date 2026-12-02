@@ -1,70 +1,136 @@
 #!/usr/bin/env bash
-# Checkpoint do robô: a cada 10 minutos, uma FOTO da árvore inteira vai para a branch-espelho
-# `<branch>-salvo`. A branch de trabalho não é tocada.
+# Checkpoint do robô: FOTO da árvore inteira no espelho `claude/robo-salvo`, fora da branch de
+# trabalho. Quatro modos, todos aqui para que a lógica delicada seja testada uma vez, e não
+# reinterpretada por quem lê o /turno:
 #
-# POR QUE EXISTE. A sessão não enxerga o próprio medidor de uso: quando o limite de 5h corta, ela
-# para no meio, sem aviso, e o container é descartado depois. Decisão do dono (02/12/2026):
-# commit de tudo a cada 10 minutos — o corte passa a custar no máximo 10 minutos de trabalho.
+#   bash .claude/robo/checkpoint.sh <branch> laco        foto agora e a cada 10 min (segundo plano)
+#   bash .claude/robo/checkpoint.sh <branch> uma         uma foto só, e sai
+#   bash .claude/robo/checkpoint.sh -        batimento   minutos desde a última foto, de qualquer branch
+#   bash .claude/robo/checkpoint.sh <branch> restaurar   traz de volta o que o turno cortado deixou
 #
-# POR QUE NUMA BRANCH-ESPELHO, E NÃO NA DE TRABALHO. As três primeiras versões commitavam
-# `wip(checkpoint)` na própria branch e depois fundiam esses commits na fatia com reset + force-
-# push. Três ciclos de revisão independente acharam 11, 10 e 6 defeitos, quase todos nesse
-# mecanismo: wip enterrado por um commit normal, lease velho que virava alarme falso, descarte
-# que apagava o quadro, checkpoint commitando no meio de merge. A foto num índice temporário não
-# toca o índice nem o histórico da branch de trabalho; ali só entram commits de fatia, com push
-# simples. Não sobra fusão, nem force-push, nem wip para chegar à main.
+# POR QUE FOTO NUM ESPELHO. Decisão do dono (02/12/2026): commit de tudo a cada 10 min. As três
+# primeiras versões commitavam wip na branch de trabalho e fundiam com reset + force-push; três
+# ciclos de revisão acharam 11, 10 e 6 defeitos, quase todos nesse mecanismo. A foto é um commit
+# feito num ÍNDICE TEMPORÁRIO, com o HEAD como pai, empurrado com force para o espelho. A branch
+# de trabalho e o índice do turno não são tocados.
 #
-# POR QUE A FOTO TEM O HEAD COMO PAI. É o que permite ao próximo turno saber se ela ainda vale:
-# pai igual à ponta da branch de trabalho = trabalho não commitado que o corte deixou. Pai
-# diferente = foto velha, já coberta por commits.
+# POR QUE UM ESPELHO SÓ, PERMANENTE. O proxy git desta nuvem não deixa apagar branch (medido em
+# 02/12/2026: `git push --delete` e `DELETE git/refs` recusados com 403) e também não aceita ref
+# fora de refs/heads (403). Um espelho por dia se acumularia para sempre. A foto diz no assunto
+# de qual branch é, e o modo `restaurar` ignora foto de outra branch.
 #
-# POR QUE ELE MORRE EM VEZ DE SEGUIR. Push recusado só num log que ninguém lê deixava o turno
-# inteiro "com checkpoint" e o remoto parado (reproduzido em 02/12/2026). Agora qualquer falha
-# encerra com código ≠ 0, e a tarefa em segundo plano que termina reacorda a sessão (regra 7).
+# POR QUE A FOTO SAI MESMO SEM MUDANÇA. A data dela é o BATIMENTO: foto com menos de 15 min =
+# há sessão viva, e o turno que chega para. Custo: um deploy de Preview da Vercel por foto, a
+# menos que o dono configure a Vercel para ignorar o espelho (ver a ficha `robo-em-turnos`).
 #
-# Uso: bash .claude/robo/checkpoint.sh <branch>            (em segundo plano, a cada 10 min)
-#      ROBO_UMA=1 bash .claude/robo/checkpoint.sh <branch>  (uma foto só, e sai)
+# POR QUE O LAÇO SAI SOZINHO AOS 105 MIN. Tarefa em segundo plano neste harness morre no limite
+# de tempo (padrão 30 min, máximo 2 h) — e morta, ela não diz nada além da última foto. Saindo
+# antes, com uma linha que manda religar, o turno sabe o que fazer (regra 7).
 set -u
-branch="${1:?informe a branch}"
+branch="${1:?informe a branch (ou - no modo batimento)}"
+modo="${2:?informe o modo: laco | uma | batimento | restaurar}"
+espelho=claude/robo-salvo
 raiz="$(git rev-parse --show-toplevel)"
 cd "$raiz" || exit 1
 gitdir="$(git rev-parse --absolute-git-dir)"
 intervalo="${ROBO_CHECKPOINT_SEG:-600}"
+duracao="${ROBO_DURACAO_SEG:-6300}"
+
+parou() { echo "CHECKPOINT PAROU: $1" >&2; exit "$2"; }
+
+# 0 = espelho existe, 2 = não existe (normal no 1º uso), qualquer outro = erro de rede/proxy.
+# Erro NUNCA vira "sem foto": a 1ª versão lia fetch falho como "sem espelho", e o turno seguinte
+# sobrescrevia com foto limpa a única cópia de uma fatia cortada (revisor, 02/12/2026).
+espelho_existe() {
+  git ls-remote --exit-code origin "refs/heads/$espelho" >/dev/null 2>&1
+  local rc=$?
+  [ "$rc" -eq 0 ] && return 0
+  [ "$rc" -eq 2 ] && return 1
+  parou "não consegui consultar o espelho (ls-remote saiu com $rc)" 7
+}
+
+buscar_espelho() {
+  git fetch -q origin "refs/heads/$espelho" || parou "fetch do espelho falhou" 7
+  git rev-parse FETCH_HEAD
+}
 
 fotografar() {
   local idx tree foto espera
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || parou "HEAD em '$(git rev-parse --abbrev-ref HEAD)', esperava '$branch'" 4
   idx="$(mktemp)"
-  # Índice temporário: o `git add -A` aqui não disputa o index.lock do turno nem muda o que ele
-  # deixou preparado para o commit. Com conflito em curso, a foto grava os marcadores — é uma
-  # foto, não vai para a branch de trabalho.
+  # Índice temporário: não disputa o index.lock do turno nem muda o que ele deixou preparado.
   cp "$gitdir/index" "$idx" 2>/dev/null || true
-  GIT_INDEX_FILE="$idx" git add -A || { rm -f "$idx"; echo "CHECKPOINT PAROU: git add falhou" >&2; exit 5; }
-  tree="$(GIT_INDEX_FILE="$idx" git write-tree)" || { rm -f "$idx"; echo "CHECKPOINT PAROU: write-tree falhou" >&2; exit 5; }
+  GIT_INDEX_FILE="$idx" git add -A || { rm -f "$idx"; parou "git add falhou" 5; }
+  tree="$(GIT_INDEX_FILE="$idx" git write-tree)" || { rm -f "$idx"; parou "write-tree falhou" 5; }
   rm -f "$idx"
-  # Foto nova a cada volta, mesmo com a árvore igual: a data dela é o BATIMENTO que o próximo
-  # turno lê para saber se esta sessão ainda está viva (/turno passo 0.1).
   foto="$(git commit-tree "$tree" -p HEAD -m "foto $(TZ=America/Sao_Paulo date '+%F %H:%M') de $branch")" \
-    || { echo "CHECKPOINT PAROU: commit-tree falhou" >&2; exit 5; }
+    || parou "commit-tree falhou" 5
   for espera in 2 4 8 16; do
-    # Force é seguro AQUI e só aqui: a branch-espelho guarda uma foto só, a última.
-    if git push -q -f origin "$foto:refs/heads/$branch-salvo"; then
+    # Force só aqui, no espelho, que guarda uma foto só. O push leva junto os commits de fatia
+    # que ainda não subiram (são ancestrais da foto) — é o que o modo restaurar recupera.
+    if git push -q -f origin "$foto:refs/heads/$espelho"; then
       echo "foto $foto ($(date +%H:%M))"
       return 0
     fi
     sleep "$espera"
   done
-  echo "CHECKPOINT PAROU: push da foto recusado 4 vezes — o trabalho não está no remoto" >&2
-  exit 3
+  parou "push da foto recusado 4 vezes — o trabalho não está no remoto" 3
 }
 
-atual="$(git rev-parse --abbrev-ref HEAD)"
-[ "$atual" = "$branch" ] || { echo "CHECKPOINT PAROU: HEAD em '$atual', esperava '$branch'" >&2; exit 4; }
-fotografar   # a primeira foto sai na hora: é o sinal positivo de que o checkpoint funciona
-# ROBO_UMA=1: só esta foto e sai (o fim do turno com fatia aberta usa isto).
-[ -n "${ROBO_UMA:-}" ] && exit 0
-while true; do
-  sleep "$intervalo"
-  atual="$(git rev-parse --abbrev-ref HEAD)"
-  [ "$atual" = "$branch" ] || { echo "CHECKPOINT PAROU: HEAD em '$atual', esperava '$branch'" >&2; exit 4; }
-  fotografar
-done
+case "$modo" in
+  uma)
+    fotografar
+    ;;
+  laco)
+    inicio=$(date +%s)
+    fotografar   # a primeira sai na hora: é o sinal positivo de que o checkpoint funciona
+    while true; do
+      sleep "$intervalo"
+      fotografar
+      if [ $(( $(date +%s) - inicio )) -ge "$duracao" ]; then
+        echo "CHECKPOINT RELIGAR: o laço completou $((duracao / 60)) min — religue-o agora"
+        exit 6
+      fi
+    done
+    ;;
+  batimento)
+    if espelho_existe; then
+      foto="$(buscar_espelho)" || exit 7
+      echo "BATIMENTO $(( ($(date +%s) - $(git log -1 --format=%ct "$foto")) / 60 )) min — $(git log -1 --format=%s "$foto")"
+    else
+      echo "BATIMENTO nenhum — espelho ainda não existe"
+    fi
+    ;;
+  restaurar)
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || parou "HEAD em '$(git rev-parse --abbrev-ref HEAD)', esperava '$branch'" 4
+    [ -z "$(git status --porcelain)" ] || parou "árvore suja antes de restaurar" 8
+    espelho_existe || { echo "SEM-FOTO"; exit 0; }
+    foto="$(buscar_espelho)" || exit 7
+    case "$(git log -1 --format=%s "$foto")" in
+      *" de $branch") ;;
+      *) echo "IGNORADA: a foto é de outra branch ($(git log -1 --format=%s "$foto"))"; exit 0 ;;
+    esac
+    pai="$(git rev-parse "$foto^")"
+    ponta="$(git rev-parse HEAD)"
+    if [ "$pai" != "$ponta" ]; then
+      if git merge-base --is-ancestor "$ponta" "$pai"; then
+        # Commit de fatia que o turno cortado fez e não conseguiu empurrar: veio junto na foto.
+        git merge -q --ff-only "$pai" || parou "não consegui avançar até os commits da foto" 9
+        echo "AVANCEI: $(git rev-list --count "$ponta..$pai") commit(s) de fatia que não tinham subido — dê git push"
+      elif git merge-base --is-ancestor "$pai" "$ponta"; then
+        echo "IGNORADA: foto velha, já coberta por commits"; exit 0
+      else
+        parou "foto e branch divergiram (pai $pai, ponta $ponta) — o dono decide" 10
+      fi
+    fi
+    if [ "$(git rev-parse "$foto^{tree}")" = "$(git rev-parse "HEAD^{tree}")" ]; then
+      echo "NADA-A-RESTAURAR: a foto é igual à ponta"
+    else
+      git restore --source="$foto" --staged --worktree . || parou "restore falhou" 9
+      echo "RESTAURADO: a fatia interrompida está na árvore"
+    fi
+    ;;
+  *)
+    parou "modo desconhecido: $modo" 2
+    ;;
+esac
