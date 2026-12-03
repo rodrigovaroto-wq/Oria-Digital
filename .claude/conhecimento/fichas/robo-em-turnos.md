@@ -12,12 +12,41 @@ toca:
   - portal/vercel.json
   - .claude/robo/QUADRO.md
   - .claude/robo/PROMPTS-DAS-TAREFAS.md
+  - .claude/commands/relatorio-semanal.md
+  - .claude/robo/verificar-robo.mjs
+  - painel/lib/config.mjs
+  - painel/lib/estado.mjs
 ---
 
-# O robô em turnos: três raias em paralelo, dois turnos por raia, foto a cada 10 min, merge sem CRÍTICO/ALTO/MÉDIO
+# O robô em turnos: uma raia ativa (a 2) desde 03/12, dois turnos, foto a cada 10 min, merge sem CRÍTICO/ALTO/MÉDIO e desligado nos 2 primeiros dias
 
 Montado em 02/12/2026, a pedido do dono: executar as fases do plano sem ninguém na frente do
 computador. O dono só entra para responder pergunta ou para fazer o que é de produção.
+
+## Decisões do dono de 03/12/2026 — valem sobre as de 02/12 abaixo
+
+Motivo: o robô nunca tinha rodado (as tarefas abriam sessão sem o repositório) e ~45 commits de
+correção não tinham sido observados em execução. O alvo deixou de ser "nunca falha" para **toda
+falha é detectada, para em lugar seguro e avisa**.
+
+| Assunto | Decisão | Onde está |
+|---|---|---|
+| Raias | **Só a raia 2 (Claudinho)**; 1 e 3 ficam no código, sem tarefa | `PROMPTS-DAS-TAREFAS.md`, `painel/lib/config.mjs` (`RAIAS_ATIVAS`) |
+| Merge | **DESLIGADO nos 2 primeiros dias** de execução real; o dono liga | `QUADRO.md` |
+| Escopo | Plano inteiro até **G0 + G1** (MVP); ao chegar, `MVP ALCANÇADO` e para | `/turno` passo 1 |
+| Caminhos proibidos ao robô | as próprias regras, comandos, agentes, hooks, settings, verificadores, `CLAUDE.md`, `.github/`, `painel/` | `checkpoint.sh`, `proibido()` |
+| Sessões do dono | arquivo de PR aberto ou de branch não-robô com commit em 48 h = ocupado | modo `ocupados` |
+| Fila do dono | com 3 itens pendentes, nenhum item que dependa de produção | modo `fila` |
+| Parada | `Robô: PARAR` do dono; **2 merges revertidos em 7 dias → o robô abre a PARAR sozinho** | modo `pausa` |
+| Teste não encolhe | assert removido, `.skip`/`.only` ou teste apagado → bloqueio ao dono | modo `testes` |
+| Dias ruins | 1 dia sem merge: nada de item novo; 2 seguidos: bloqueio. CI vermelho fora do diff: 1 rerun, depois bloqueio | `/turno`, `fechamento-do-dia` |
+| Meta | ≥ 3 merges/semana + CI da `main` verde todo dia | modo `relatorio` |
+| Revisão | **sexta 16:00**, com a issue do relatório das 05:15 | `relatorio-semanal.md` |
+| Memória | o robô escreve livre; o dono poda na sexta (linhas `MEMORIA`) | modo `relatorio` |
+| Autoaprimoramento | **propõe, o dono aprova**: até 3 issues `Robô: melhoria proposta` por semana | `relatorio-semanal.md` |
+| Produção | o portal publica da branch **`producao`**; o dono avança na sexta | Fila do dono |
+| Celular | só pergunta que bloqueia, robô parado e item novo na Fila | prompts |
+| Prosa | modo citado, "passo N.M" e horários conferidos no CI | `verificar-robo.mjs` |
 
 ## Decisões do dono (02/12/2026, na conversa)
 
@@ -64,7 +93,7 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   chave é a linha `Merge automático: DESLIGADO|LIGADO` do QUADRO. O dono liga depois de um ou
   dois dias limpos. Este PR de montagem entrou na main com os achados médios e baixos do
   último ciclo listados nele, por exceção do dono ao critério de zero achados.
-- **Merge automático LIGADO desde 02/12/2026** (decisão do dono, depois do merge do PR #323 das
+- **Merge automático LIGADO de 02/12 a 03/12/2026; DESLIGADO de novo em 03/12** (ver a tabela do topo). Histórico: (decisão do dono, depois do merge do PR #323 das
   três raias, que entrou com 1 ALTO e 4 MÉDIO conhecidos no fluxo "desfazer item" da reserva,
   listados no PR). Com a chave ligada, o fechamento de cada raia funde sozinho com CI verde e
   o critério de revisão acima, e o integrador funde um PR por vez. Os achados abertos do #323
@@ -286,8 +315,10 @@ Esses itens vão para a "Fila do dono" do QUADRO.
   permissão fora da allowlist, o turno para nele até a janela acabar. A 1ª execução assistida
   mostra.
 - **Data e hora em UTC na máquina.** Toda hora sai de `checkpoint.sh - hora` e toda data de
-  `date -d '3 hours ago' +%F`. `date` puro está proibido: na rede, às 21:30 de São Paulo, ele dá
-  o dia seguinte (medido), e às 12:51 dá 15:51.
+  `checkpoint.sh - data` (desde 03/12/2026: fuso `America/Sao_Paulo` dentro do script, não −3
+  fixo, porque um horário de verão que volte quebraria o −3 calado). `date` puro está proibido:
+  na rede, às 21:30 de São Paulo, ele dá o dia seguinte (medido), e às 12:51 dá 15:51. O fuso
+  com horário de verão não tem como ser provado por fixture: o teste prova só o caso de hoje.
 - **Os orçamentos de 210/150 min são palpites.** A linha de calibração dos quadros os mede.
   Ajuste depois de 7 dias, com o número no commit.
 - **A janela do integrador é de 1 h (04:00–05:00)** para atualizar PRs, consolidar, revisão
