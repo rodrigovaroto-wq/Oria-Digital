@@ -44,7 +44,9 @@ Em cada conta:
    - "Oria robô — teste de acesso (uma vez)".
 
    Eu tentei apagar daqui, e o modo automático recusou. Nas outras duas contas, apague as que a
-   outra sessão criou com os mesmos nomes.
+   outra sessão criou para aquela raia, inclusive, na conta da raia 2, a do integrador ("Oria
+   robô — integrador"). Na dúvida, apague toda tarefa com "Oria robô" no nome que não seja uma
+   das que você acabou de criar.
 
 **Nunca deixe duas tarefas da mesma raia ligadas ao mesmo tempo**, nem a antiga e a nova
 juntas: duas sessões na mesma branch perdem trabalho.
@@ -88,9 +90,12 @@ abra a sessão daquela tarefa no claude.ai e veja a primeira mensagem de erro.
   a fazer). A Fase A lê a linha "Situação:" de cada etapa em `FASE_A_FONTES_PUBLICAS.md`.
 
 O botão **Fazer merge** só aparece quando o PR passa na mesma regra do fechamento do robô:
-- CI e Sonar verdes, pelo nome;
-- os dois revisores sem achado CRÍTICO, ALTO ou MÉDIO;
-- nenhum bloqueio aberto.
+- cada job do CI e o Sonar verdes, conferidos pelo nome;
+- status combinado verde e o PR sem conflito com a `main`;
+- os dois revisores sem achado CRÍTICO, ALTO ou MÉDIO, e no máximo 2 BAIXO somando os dois;
+- nenhum bloqueio aberto da raia.
+
+O que faltar aparece escrito no próprio PR, na página do agente.
 
 O botão pede a senha de novo.
 

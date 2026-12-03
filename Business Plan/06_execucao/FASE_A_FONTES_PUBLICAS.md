@@ -2,7 +2,7 @@
 
 **Detalhe da primeira fase da prioridade definida pelo dono em 24/11/2026.** O plano único continua
 sendo o [`PLANO_DE_EXECUCAO.md`](PLANO_DE_EXECUCAO.md) (K1): ele diz a ordem; este arquivo diz o
-passo a passo da Fase A. **A1 e A2 estão feitas e em produção** (25/11/2026; medidas no Andamento do plano único e no `ESTADO.md`, sessão 138). A3 em andamento: fontes 1 a 3 no repositório (sessão 139); republicação e 1ª execução em produção NÃO CONFERIDAS; fontes 4 a 9 não feitas. A4 e A5 não construídas.
+passo a passo da Fase A. **A situação de cada etapa está na linha "Situação:" logo abaixo do título dela** (§5), e é a fonte que o painel lê. Em 03/12/2026: A1 parcial (restauração feita, cópia diária em DESENVOLVER), A2 feita, A3 em andamento (fontes 1 a 4 em CORRIGIR no Andamento do plano único), A4 e A5 a fazer. Quem fecha uma etapa atualiza essa linha.
 
 ## 1. A ordem que o dono definiu
 

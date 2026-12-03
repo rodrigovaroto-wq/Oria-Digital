@@ -52,7 +52,8 @@ export async function fazerMerge(gh, { numero, headVisto }) {
     gh.todas('issues?state=open'),
   ]);
   const bloqueios = abertas.filter((i) => !i.pull_request && i.user?.login === DONO
-    && i.title.startsWith('Robô: bloqueio') && i.title.trimEnd().endsWith(agente.marca)).length;
+    && i.title.startsWith('Robô: bloqueio')
+    && (i.title.trimEnd().endsWith(agente.marca) || !/\[(raia \d|integrador)\]\s*$/.test(i.title))).length;
   const r0 = prontoParaMerge({ checkRuns: runs.check_runs, statusCombinado: st.state, mergeable: pr.mergeable, corpo: pr.body, bloqueiosAbertos: bloqueios, exigidos: jobsDoSuites(suites) });
   if (!r0.ok) throw new Error(`Ainda não pode entrar: ${r0.motivos.join('; ')}`);
   const r = await gh.put(`pulls/${numero}/merge`, { merge_method: 'merge', sha: pr.head.sha });

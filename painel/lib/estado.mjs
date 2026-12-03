@@ -84,7 +84,7 @@ export function instanteSP(hhmm, agora) {
   return Date.UTC(sp.getUTCFullYear(), sp.getUTCMonth(), sp.getUTCDate(), h + 3, m);
 }
 
-// Janela em que o agente devia estar vivo agora (turno: 5 h; rede: até 2h55; integrador: 35 min).
+// Janela em que o agente devia estar vivo agora (turno: 5 h; rede: até 2h55; integrador: 65 min, 04:00–05:05).
 export function janelaAtual(agenda, agora) {
   for (const [nome, hora] of agenda ?? []) {
     const ini = instanteSP(hora, agora);
@@ -135,11 +135,13 @@ export async function montarEstado(gh, agora = Date.now()) {
   for (const i of (lista ?? []).filter((x) => x.state === 'open' && tipoDaIssue(x.title) === 'bloqueio')) {
     const m = marcaDoTitulo(i.title); bloqueiosPorMarca[m] = (bloqueiosPorMarca[m] ?? 0) + 1;
   }
+  // Bloqueio sem marca de raia vale para todas (fechamento-do-dia, passo 2.7).
+  const semMarca = bloqueiosPorMarca[null] ?? 0;
 
   const fontes = { issues: !issues.erro, prs: !prs.erro, branches: !branches.erro };
   const agentes = [];
   for (const a of [...AGENTES, INTEGRADOR]) {
-    agentes.push(await montarAgente(gh, a, { reservas, prs, branches, agora, fontes, exigidos, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) }));
+    agentes.push(await montarAgente(gh, a, { reservas, prs, branches, agora, fontes, exigidos, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) + semMarca }));
   }
 
   const comentariosDe = async (n) => seguro(() => gh.get(`issues/${n}/comments?per_page=100`));

@@ -67,8 +67,8 @@ separado do portal do cliente.
 2. Status combinado `success` e `mergeable`.
 3. Na descrição do PR, as duas linhas
    `ACHADOS: n (CRÍTICO a, ALTO b, MÉDIO c, BAIXO d)` dos revisores, sem CRÍTICO, ALTO nem MÉDIO
-   e com no máximo 2 BAIXO.
-4. Nenhuma issue `Robô: bloqueio —` aberta da raia.
+   e com no máximo 2 BAIXO somando os dois revisores.
+4. Nenhuma issue `Robô: bloqueio —` aberta da raia, nem sem marca de raia, que vale para todas.
 
 A tela mostra o que falta, item por item.
 
@@ -102,7 +102,7 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
   ficha `robo-em-turnos` (o integrador roda às 04:00). Mudança de horário é PR nos dois lugares.
 - **Custo por carga** (medido em 03/12/2026): 15 chamadas ao GitHub com tudo parado. Cada agente
   ativo, com branch, reserva e PR aberto, soma 5: com as três raias assim, são cerca de 30. Soma-se
-  ainda 1 por pergunta aberta e 1 por comando aberto.
+  ainda 1 por pergunta, bloqueio, alerta ou comando aberto.
   Comando fechado não lê comentários, e só entram os 20 comandos mais recentes. Com 1 aba visível
   e carga a cada minuto, são até cerca de 2.100 chamadas por hora, abaixo das 5.000 do token. Aba
   escondida não carrega, e duas cargas nunca rodam juntas.
@@ -141,3 +141,5 @@ vez reprova testes assim:
 | Fila do dono com continuação | 1 |
 | Comando fechado sem ler comentários | 1 |
 | Limite de 20 comandos | 1 |
+| Até 2 BAIXO somando os revisores | 1 |
+| Bloqueio sem marca vale para todas as raias | 1 |

@@ -132,6 +132,8 @@ test('regra do merge: jobs do suites.yml pelo nome, vereditos por severidade', (
   assert.equal(prontoParaMerge(base).ok, true);
   assert.equal(prontoParaMerge({ ...base, exigidos: null }).ok, false, 'sem a lista de jobs, nunca pronto');
   assert.equal(prontoParaMerge({ ...base, corpo: VEREDITO.replace('BAIXO 1', 'BAIXO 3') }).ok, false, 'mais de 2 BAIXO');
+  const doisEDois = 'ACHADOS: 2 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 2)\nACHADOS: 2 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 2)';
+  assert.equal(prontoParaMerge({ ...base, corpo: doisEDois }).ok, false, '2 + 2 BAIXO = 4, acima do critério que soma os revisores');
   assert.equal(prontoParaMerge({ ...base, checkRuns: [ok('a'), { name: SONAR, status: 'completed', conclusion: 'failure' }] }).ok, false);
 });
 
@@ -324,7 +326,11 @@ test('merge: funde com sha = head conferido; recusa checks pendentes, status nã
   await assert.rejects(fazerMerge(medio.gh, { numero: 50, headVisto: 'h1' }), /MÉDIO/);
   const bloq = falso(rotasMerge({ bloqueios: [{ user: DONO, title: 'Robô: bloqueio — x [raia 1]', number: 9 }] }));
   await assert.rejects(fazerMerge(bloq.gh, { numero: 50, headVisto: 'h1' }), /bloqueio/);
-  for (const x of [semSonar, semVeredito, medio, bloq]) assert.ok(!x.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge');
+  const bloqSemMarca = falso(rotasMerge({ bloqueios: [{ user: DONO, title: 'Robô: bloqueio — vale para todas', number: 10 }] }));
+  await assert.rejects(fazerMerge(bloqSemMarca.gh, { numero: 50, headVisto: 'h1' }), /bloqueio/);
+  const bloqOutra = falso(rotasMerge({ bloqueios: [{ user: DONO, title: 'Robô: bloqueio — x [raia 2]', number: 11 }] }));
+  await fazerMerge(bloqOutra.gh, { numero: 50, headVisto: 'h1' }); // bloqueio de OUTRA raia não trava esta
+  for (const x of [semSonar, semVeredito, medio, bloq, bloqSemMarca]) assert.ok(!x.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge');
 
   // Repo público: PR de fork com nome de branch de robô, branch que não é de trabalho, e pedido sem head.
   const fork = falso(rotasMerge({ origem: 'atacante/Oria-Digital' }));

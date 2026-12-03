@@ -3,8 +3,11 @@
 //   - cada job de `.github/workflows/suites.yml` com success, PELO NOME, e o "SonarCloud Code Analysis";
 //   - status combinado success;
 //   - os dois revisores com "ACHADOS: n (CRÍTICO a, ALTO b, MÉDIO c, BAIXO d)" na descrição do PR,
-//     sem CRÍTICO, ALTO nem MÉDIO e com no máximo 2 BAIXO (critério do dono de 02/12/2026);
-//   - nenhuma issue "Robô: bloqueio —" aberta da raia.
+//     sem CRÍTICO, ALTO nem MÉDIO e com no máximo 2 BAIXO SOMANDO os dois (critério do dono de
+//     02/12/2026, passo 2.5). O fechamento deduplica antes de somar; o painel não sabe deduplicar e
+//     soma sem deduplicar — erra para o lado seguro (recusa), nunca deixa passar 4 BAIXO;
+//   - nenhuma issue "Robô: bloqueio —" aberta da raia, nem sem marca (sem marca vale para todas,
+//     passo 2.7).
 // Por que pelo nome: "todos os checks presentes estão verdes" passava com o Sonar ainda ausente
 // (atrasado ou caído) — revisor, 3º ciclo do painel.
 
@@ -47,7 +50,7 @@ export function prontoParaMerge({ checkRuns, statusCombinado, mergeable, corpo, 
   const v = veredictosDosRevisores(corpo);
   if (v.length < 2) motivos.push('a descrição não traz o veredito dos dois revisores');
   else if (v.some((x) => x.critico || x.alto || x.medio)) motivos.push('revisor com achado CRÍTICO, ALTO ou MÉDIO');
-  else if (v.some((x) => x.baixo > 2)) motivos.push('revisor com mais de 2 achados BAIXO');
+  else if (v.reduce((t, x) => t + x.baixo, 0) > 2) motivos.push('mais de 2 achados BAIXO somando os revisores');
   if (bloqueiosAbertos > 0) motivos.push(`${bloqueiosAbertos} bloqueio(s) aberto(s) da raia`);
   return { ok: motivos.length === 0, motivos };
 }
