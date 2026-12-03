@@ -106,9 +106,10 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
   distribuído, a defesa é a senha longa. Para subir esse teto, guardar a contagem num banco.
 - **Horários fixos no código.** Os horários de cada agente estão em `lib/config.mjs`, iguais aos da
   ficha `robo-em-turnos` (o integrador roda às 04:00). Mudança de horário é PR nos dois lugares.
-- **Custo por carga** (medido em 03/12/2026 e recontado com a regra 5–6): 14 chamadas ao GitHub com
-  tudo parado. Cada agente ativo, com branch, reserva e PR aberto, soma até 8 (a avaliação do PR lê
-  checks, status, `suites.yml` do head e até dois `compare`): com as três raias assim, cerca de 38. Soma-se
+- **Custo por carga** (medido em 03/12/2026 e recontado com as regras 5–6 e o PR por branch): 13
+  chamadas ao GitHub com tudo parado. Cada agente ativo, com branch, reserva e PR aberto, soma até
+  9 (o PR é consultado pela branch, e a avaliação lê checks, status, `suites.yml` do head e até dois
+  `compare`): com as três raias assim, cerca de 40. Soma-se
   ainda 1 por pergunta, bloqueio, alerta ou comando aberto.
   Comando fechado não lê comentários, e só entram os 20 comandos mais recentes. Com 1 aba visível
   e carga a cada minuto, são até cerca de 2.500 chamadas por hora, abaixo das 5.000 do token. Aba
@@ -120,7 +121,7 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
 node --test 'painel/test/*.test.mjs'
 ```
 
-São 29 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
+São 30 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
 vez reprova testes assim:
 
 | Proteção desligada | Testes reprovados |
@@ -159,3 +160,6 @@ vez reprova testes assim:
 | Issues abertas filtradas pelo dono na consulta | 3 |
 | Selo da tela pela mesma avaliação do botão | 1 |
 | Veredito do ciclo mais recente (duas últimas linhas) | 1 |
+| Conversa paginada até o fim | 1 |
+| Issues fechadas só do dono | 5 |
+| Issues ilegíveis não viram "1 bloqueio" | 1 |

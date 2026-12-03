@@ -57,7 +57,8 @@ export function prontoParaMerge({ checkRuns, statusCombinado, mergeable, corpo, 
   if (v.length < 2) motivos.push('a descrição não traz o veredito dos dois revisores');
   else if (v.some((x) => x.critico || x.alto || x.medio)) motivos.push('revisor com achado CRÍTICO, ALTO ou MÉDIO (se um 3º revisor o descartou, o painel não lê o descarte: o merge fica com o robô)');
   else if (v.reduce((t, x) => t + x.baixo, 0) > 2) motivos.push('mais de 2 achados BAIXO somando os revisores');
-  if (bloqueiosAbertos > 0) motivos.push(`${bloqueiosAbertos} bloqueio(s) aberto(s) da raia`);
+  if (bloqueiosAbertos == null) motivos.push('sem leitura das issues: não dá para afirmar que não há bloqueio');
+  else if (bloqueiosAbertos > 0) motivos.push(`${bloqueiosAbertos} bloqueio(s) aberto(s) da raia`);
   return { ok: motivos.length === 0, motivos };
 }
 

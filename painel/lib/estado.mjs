@@ -99,7 +99,7 @@ export async function montarEstado(gh, agora = Date.now()) {
 
   const issues = await seguro(async () => {
     const abertas = await gh.todas(`issues?state=open&creator=${DONO}`);
-    const fechadas = await gh.get('issues?state=closed&per_page=50&sort=updated');
+    const fechadas = await gh.get(`issues?state=closed&creator=${DONO}&per_page=50&sort=updated`);
     // Só issue aberta pelo dono (o robô abre com o login dele). Estranho num repo público não entra.
     return [...abertas, ...fechadas].filter((i) => !i.pull_request && i.user?.login === DONO);
   });
@@ -109,8 +109,6 @@ export async function montarEstado(gh, agora = Date.now()) {
   const reservas = (lista ?? []).filter((i) => i.state === 'open' && tipoDaIssue(i.title) === 'reserva')
     .map((i) => ({ numero: i.number, titulo: i.title, marca: marcaDoTitulo(i.title), corpo: i.body, estado: estadoDaReserva(i.body), criada: i.created_at ?? '2000-01-01T00:00:00Z' }));
 
-  const prs = await seguro(() => gh.todas('pulls?state=open'));
-  if (prs.erro) erros.push(`PRs: ${prs.erro}`);
 
   const branches = await seguro(async () => {
     const refs = await gh.get('git/matching-refs/heads/claude/robo-');
@@ -134,13 +132,16 @@ export async function montarEstado(gh, agora = Date.now()) {
   // Bloqueio sem marca de raia vale para todas (fechamento-do-dia, passo 2.7).
   const semMarca = bloqueiosPorMarca[null] ?? 0;
 
-  const fontes = { issues: !issues.erro, prs: !prs.erro, branches: !branches.erro };
+  const fontes = { issues: !issues.erro, branches: !branches.erro };
   const agentes = [];
   for (const a of [...AGENTES, INTEGRADOR]) {
-    agentes.push(await montarAgente(gh, a, { reservas, prs, branches, agora, fontes, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) + semMarca }));
+    agentes.push(await montarAgente(gh, a, { reservas, branches, agora, fontes, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) + semMarca }));
   }
 
-  const comentariosDe = async (n) => seguro(() => gh.get(`issues/${n}/comments?per_page=100`));
+  // Paginado, com o teto que vira erro: num repo público, 100 comentários de estranho empurravam a
+  // fala do dono e a do robô para fora da 1ª página, e "aguardando" saía trocado sem erro
+  // (revisor de segurança, 6º ciclo, MÉDIO).
+  const comentariosDe = async (n) => seguro(() => gh.todas(`issues/${n}/comments`));
   const nomeDaMarca = (m) => [...AGENTES, INTEGRADOR].find((a) => a.marca === m)?.nome ?? 'sem agente';
 
   const pendencias = [];
@@ -222,10 +223,9 @@ export function filaDoDono(quadro) {
   return itens;
 }
 
-async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes, bloqueios }) {
+async function montarAgente(gh, a, { reservas, branches, agora, fontes, bloqueios }) {
   const ag = { id: a.id, nome: a.nome, raia: a.raia ?? null, agenda: a.agenda, semLeitura: [] };
   if (!fontes.issues) ag.semLeitura.push('tarefa');
-  if (!fontes.prs) ag.semLeitura.push('PR');
   if (!fontes.branches) ag.semLeitura.push('branch e commits');
 
   // Batimento e ação: a última foto no espelho.
@@ -290,14 +290,18 @@ async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes, blo
     };
   } else ag.reserva = null;
 
-  // PR aberto da branch, só se vier DESTE repositório (num repo público, um fork pode abrir PR de
-  // uma branch com o mesmo nome).
-  const pr = Array.isArray(prs) ? prs.find((p) => ag.branch && p.head.ref === ag.branch && p.head.repo?.full_name === p.base.repo?.full_name) : null;
+  // PR aberto da branch, consultado pela branch DESTE repositório (`head=<dono>:<branch>`): PR de
+  // fork nem vem na resposta. A lista geral de PRs abertos era de qualquer um — mais de 500 PRs de
+  // fork batiam no teto de `todas()` e apagavam o PR de todos os agentes (revisores, 6º ciclo).
+  const prs = ag.branch ? await seguro(() => gh.get(`pulls?state=open&head=${encodeURIComponent(`${DONO}:${ag.branch}`)}`)) : [];
+  if (prs.erro) ag.semLeitura.push('PR');
+  const pr = Array.isArray(prs) ? prs.find((p) => p.head.ref === ag.branch && p.head.repo?.full_name === p.base.repo?.full_name) : null;
   if (pr) {
     const det = await seguro(() => gh.get(`pulls/${pr.number}`));
     // A mesma avaliação do botão (regras.mjs): CI pelo nome no head, vereditos, head revisado, main.
-    // Bloqueios ilegíveis (issues falharam) contam como 1: não dá para afirmar que não há.
-    const av = det.erro ? det : await seguro(() => avaliarMerge(gh, { pr: det, bloqueiosAbertos: bloqueios ?? 1 }));
+    // Bloqueios ilegíveis (issues falharam) vão como null: a regra recusa dizendo "sem leitura",
+    // nunca "1 bloqueio" inventado (regra 1; revisor de fidelidade, 6º ciclo).
+    const av = det.erro ? det : await seguro(() => avaliarMerge(gh, { pr: det, bloqueiosAbertos: bloqueios }));
     const checks = av.erro ? { erro: av.erro } : av.checkRuns.map((c) => ({
       nome: c.name, estado: c.status !== 'completed' ? 'rodando' : c.conclusion === 'success' ? 'ok' : (c.conclusion === 'skipped' || c.conclusion === 'neutral') ? 'pulado' : 'falhou',
     }));
