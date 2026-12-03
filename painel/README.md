@@ -45,11 +45,11 @@ separado do portal do cliente.
 - **Plano:**
   - Fases 0 a 4: a coluna "Situação" de cada item de `PLANO_DE_EXECUCAO.md`; FEITO conta como
     feito.
-  - Fase A: as etapas A1… de `FASE_A_FONTES_PUBLICAS.md`. Cada linha da seção Andamento fala de
-    uma parte da etapa (A1: restauração e cópia diária; A3: uma linha por fonte), e vale o último
-    estado de cada parte. A etapa é feita só com todas as partes FEITO. Com alguma FEITO, é
-    "parcial", que não conta no percentual.
-  - Teto conhecido da Fase A: uma parte ainda sem linha no Andamento é invisível.
+  - Fase A: a linha explícita `Situação: FEITO | PARCIAL | EM ANDAMENTO | A FAZER`, logo abaixo de
+    cada `### A<n> ·` em `FASE_A_FONTES_PUBLICAS.md`. Quem fecha uma etapa atualiza essa linha.
+    Sem a linha, a etapa aparece como "situação não declarada", em vermelho, e nunca é
+    adivinhada. Três regras seguidas em cima do diário de Andamento erraram, e por isso a linha
+    explícita existe.
   - Item com reserva em curso conta como em andamento.
 
 ## O que ele escreve, sempre em nome do dono
@@ -58,7 +58,19 @@ separado do portal do cliente.
 |---|---|
 | Responder uma pergunta | Comentário na issue `Robô:`. Texto começando com `[robô]` é recusado, porque o robô o leria como dele |
 | Mandar um comando | Issue `Dono: comando — <resumo> [raia N]`, com o texto no corpo. **O robô ainda não lê comandos.** Enquanto `ROBO_LE_COMANDOS` for `false`, a página avisa isso |
-| Fazer merge | Aceita só PR deste repositório, de branch de trabalho de robô, com o head que a tela mostrou. Confere na hora os checks, o status e o `mergeable`, e funde com `sha` igual ao head conferido. Pede a senha de novo |
+| Fazer merge | Aceita só PR deste repositório, de branch de trabalho de robô, com o head que a tela mostrou. Confere na hora a mesma regra do selo "Pronto para aprovar" (`lib/regras.mjs`, a do passo 5.2 do fechamento), descrita abaixo. Funde com `sha` igual ao head conferido e pede a senha de novo |
+
+**A regra do merge** (uma só, para o selo e para o botão):
+
+1. Cada job de `.github/workflows/suites.yml` com `success`, pelo nome, mais o "SonarCloud Code
+   Analysis".
+2. Status combinado `success` e `mergeable`.
+3. Na descrição do PR, as duas linhas
+   `ACHADOS: n (CRÍTICO a, ALTO b, MÉDIO c, BAIXO d)` dos revisores, sem CRÍTICO, ALTO nem MÉDIO
+   e com no máximo 2 BAIXO.
+4. Nenhuma issue `Robô: bloqueio —` aberta da raia.
+
+A tela mostra o que falta, item por item.
 
 ## Configuração na Vercel (projeto `oria-painel`, Root Directory `painel`)
 
@@ -87,7 +99,13 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
   IP, mais 1,5 s de espera a cada erro) mora na memória de cada instância da Vercel. Contra ataque
   distribuído, a defesa é a senha longa. Para subir esse teto, guardar a contagem num banco.
 - **Horários fixos no código.** Os horários de cada agente estão em `lib/config.mjs`, iguais aos da
-  ficha `robo-em-turnos`. Mudança de horário é PR nos dois lugares.
+  ficha `robo-em-turnos` (o integrador roda às 04:00). Mudança de horário é PR nos dois lugares.
+- **Custo por carga** (medido em 03/12/2026): 15 chamadas ao GitHub com tudo parado. Cada agente
+  ativo, com branch, reserva e PR aberto, soma 5: com as três raias assim, são cerca de 30. Soma-se
+  ainda 1 por pergunta aberta e 1 por comando aberto.
+  Comando fechado não lê comentários, e só entram os 20 comandos mais recentes. Com 1 aba visível
+  e carga a cada minuto, são até cerca de 2.100 chamadas por hora, abaixo das 5.000 do token. Aba
+  escondida não carrega, e duas cargas nunca rodam juntas.
 
 ## Testes
 
@@ -95,26 +113,31 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
 node --test 'painel/test/*.test.mjs'
 ```
 
-São 23 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026: desligar uma proteção por
+São 26 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
 vez reprova testes assim:
 
 | Proteção desligada | Testes reprovados |
 |---|---|
-| Coluna "Situação" lida pelo cabeçalho | 1 |
-| "Erro não vira vazio" | 3 |
+| Coluna "Situação" lida pelo cabeçalho | 2 |
+| "Erro não vira vazio" | 7 |
 | Fatia pela linha exata | 1 |
 | `sha` no merge | 1 |
 | PR de fork recusado | 1 |
 | Merge exige o head conferido | 1 |
 | Issue de estranho fora | 1 |
 | Comentário de estranho fora | 2 |
-| "Não rodou" na janela de turno | 1 |
+| "Não rodou" na janela de turno | 2 |
 | Rede fora do "não rodou" | 1 |
 | Quadro ilegível em `erros` | 1 |
 | Fatia revertida | 1 |
-| Reserva descartada | 1 |
-| Fase A pela última linha | 1 |
+| Reserva descartada | 2 |
 | FEITO em negrito (0.13) | 1 |
 | "Não rodou" só sem foto na janela | 1 |
-| Fase A por partes | 1 |
 | Fatias da `main` sem branch | 1 |
+| Checks pelo nome (Sonar ausente não passa) | 1 |
+| Veredito dos revisores exigido | 1 |
+| Bloqueio aberto da raia | 1 |
+| Fase A sem linha = "não declarada" | 1 |
+| Fila do dono com continuação | 1 |
+| Comando fechado sem ler comentários | 1 |
+| Limite de 20 comandos | 1 |

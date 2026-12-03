@@ -33,29 +33,20 @@ export function itensDoPlano(texto) {
   return itens.filter((i) => !visto.has(i.id) && visto.add(i.id));
 }
 
-// Fase A: as etapas A1…A5 vêm dos títulos "### A1 · Nome" do arquivo da fase; a situação vem das
-// linhas "Fase A, A<n> <parte> | ESTADO |" da seção "Andamento" do plano, um registro só de
-// acréscimo em que cada linha fala de uma PARTE da etapa (A1: restauração, cópia diária; A3: uma
-// linha por fonte). Vale o último estado de cada parte: FEITO só se todas as partes registradas
-// estão FEITO; alguma FEITO → PARCIAL; senão, o último estado registrado.
-// Por que não "a última linha": a fonte 5 da A3 registrada FEITO fazia a A3 inteira feita com as
-// fontes 1–4 ainda CORRIGIR (revisor, 2º ciclo); e "alguma linha FEITO" dava A1 feita com a cópia
-// diária DESENVOLVER (1º ciclo).
-// TETO CONHECIDO: parte ainda não registrada no Andamento é invisível — a A3 com as fontes
-// registradas todas FEITO e a fonte 6 sem linha sairia FEITO. Subir: ler as partes esperadas da
-// tabela da etapa no arquivo da fase.
-export function itensFaseA(textoFase, textoPlano) {
+// Fase A: as etapas vêm dos títulos "### A<n> · Nome" do arquivo da fase, e a situação vem da
+// linha explícita "Situação: FEITO | PARCIAL | EM ANDAMENTO | A FAZER" logo abaixo de cada título.
+// Por que uma linha explícita, e não o Andamento do plano: o Andamento é um diário em texto livre,
+// uma linha por PARTE da etapa, e três regras seguidas em cima dele erraram (alguma FEITO = feita;
+// a última linha; por partes, presa em PARCIAL pela linha-guarda-chuva) — revisores, ciclos 1 a 3.
+// Sem a linha, a etapa sai NAO_DECLARADA e vira aviso: nunca é adivinhada (regra 1).
+const SITUACOES = { 'FEITO': 'FEITO', 'PARCIAL': 'PARCIAL', 'EM ANDAMENTO': 'ANDAMENTO', 'A FAZER': 'AFAZER' };
+export function itensFaseA(textoFase) {
   const itens = [];
-  for (const m of textoFase.matchAll(/^### (A\d) · ([^\n(]+?)(?:\s*\(|\s*—|\n|$)/gm)) {
-    itens.push({ id: m[1], fase: 'A', nome: m[2].trim(), situacao: '' });
-  }
-  for (const it of itens) {
-    const re = new RegExp(`Fase A, ${it.id}\\b([^|]*)\\|\\s*([A-ZÁÉÍÓÚÇ]+)\\s*\\|`, 'g');
-    const porParte = new Map();
-    let ultimo = '';
-    for (const x of textoPlano.matchAll(re)) { porParte.set(x[1].trim().toLowerCase(), x[2]); ultimo = x[2]; }
-    const estados = [...porParte.values()];
-    it.situacao = !estados.length ? '' : estados.every((e) => e === 'FEITO') ? 'FEITO' : estados.includes('FEITO') ? 'PARCIAL' : ultimo;
+  const blocos = textoFase.split(/^(?=### A\d · )/m).filter((b) => /^### A\d · /.test(b));
+  for (const b of blocos) {
+    const t = /^### (A\d) · ([^\n(]+?)(?:\s*\(|\s*—|\n|$)/.exec(b);
+    const sit = /^\**Situação:?\**\s*(FEITO|PARCIAL|EM ANDAMENTO|A FAZER)\b/m.exec(b.slice(t[0].length).split(/^##/m)[0]);
+    itens.push({ id: t[1], fase: 'A', nome: t[2].trim(), situacao: sit ? SITUACOES[sit[1]] : 'NAO_DECLARADA' });
   }
   return itens;
 }
@@ -68,8 +59,9 @@ export function montarFases(itensNumerados, itensA, reservas, agentes) {
   for (const it of todos) {
     const r = reservas.find((x) => new RegExp(`(^|[^\\w.])${it.id.replace('.', '\\.')}(?![\\w.]|\\d)`).test(x.titulo));
     if (it.situacao === 'FEITO') it.estado = 'feito';
-    else if (r) it.estado = 'andamento';
+    else if (r || it.situacao === 'ANDAMENTO') it.estado = 'andamento';
     else if (it.situacao === 'PARCIAL') it.estado = 'parcial';
+    else if (it.situacao === 'NAO_DECLARADA') it.estado = 'naodeclarada';
     else it.estado = 'afazer';
     it.agente = r ? (porMarca[r.marca] ?? null) : null;
   }

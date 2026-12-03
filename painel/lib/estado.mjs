@@ -9,6 +9,7 @@
 
 import { AGENTES, INTEGRADOR, VIVO_MIN, PLANO, FASE_A, DONO, ROBO_LE_COMANDOS, ROBO_GRAVA_ACAO } from './config.mjs';
 import { itensDoPlano, itensFaseA, montarFases } from './plano.mjs';
+import { jobsDoSuites, prontoParaMerge } from './regras.mjs';
 
 const minutosDesde = (iso, agora) => Math.max(0, Math.round((agora - Date.parse(iso)) / 60000));
 
@@ -87,7 +88,7 @@ export function instanteSP(hhmm, agora) {
 export function janelaAtual(agenda, agora) {
   for (const [nome, hora] of agenda ?? []) {
     const ini = instanteSP(hora, agora);
-    const dur = /^Turno/.test(nome) ? 300 : /Rede/.test(nome) ? 175 : 35;
+    const dur = /^Turno/.test(nome) ? 300 : /Rede/.test(nome) ? 175 : 65;
     if (agora >= ini && agora < ini + dur * 60e3) return { nome, hora, ini };
   }
   return null;
@@ -126,10 +127,19 @@ export async function montarEstado(gh, agora = Date.now()) {
     erros.push(`Quadro compartilhado: ${quadroMain?.erro ?? 'arquivo .claude/robo/QUADRO.md não encontrado na main'}`);
   }
 
+  // Os jobs do CI exigidos pelo nome (regras.mjs). Ilegível → nenhum PR fica "pronto".
+  const suites = await seguro(() => gh.arquivo('.github/workflows/suites.yml'));
+  const exigidos = typeof suites === 'string' ? jobsDoSuites(suites) : null;
+  if (!exigidos?.length) erros.push(`Lista de jobs do CI: ${suites?.erro ?? 'suites.yml sem jobs legíveis'}`);
+  const bloqueiosPorMarca = {};
+  for (const i of (lista ?? []).filter((x) => x.state === 'open' && tipoDaIssue(x.title) === 'bloqueio')) {
+    const m = marcaDoTitulo(i.title); bloqueiosPorMarca[m] = (bloqueiosPorMarca[m] ?? 0) + 1;
+  }
+
   const fontes = { issues: !issues.erro, prs: !prs.erro, branches: !branches.erro };
   const agentes = [];
   for (const a of [...AGENTES, INTEGRADOR]) {
-    agentes.push(await montarAgente(gh, a, { reservas, prs, branches, agora, fontes }));
+    agentes.push(await montarAgente(gh, a, { reservas, prs, branches, agora, fontes, exigidos, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) }));
   }
 
   const comentariosDe = async (n) => seguro(() => gh.get(`issues/${n}/comments?per_page=100`));
@@ -164,9 +174,12 @@ export async function montarEstado(gh, agora = Date.now()) {
   }
   for (const f of filaDono ?? []) pendencias.push({ tipo: 'producao', titulo: f, agente: 'você faz à mão' });
 
+  // Comandos: os 20 mais recentes. Comentários só dos ABERTOS: um fechado já é "concluído", e ler
+  // os comentários de todo o histórico fazia a carga crescer sem teto (revisor, 3º ciclo).
   const comandos = [];
-  for (const i of (lista ?? []).filter((x) => tipoDaIssue(x.title) === 'comando')) {
-    const coms = await comentariosDe(i.number);
+  const doDono = (lista ?? []).filter((x) => tipoDaIssue(x.title) === 'comando').sort((x, y) => y.number - x.number).slice(0, 20);
+  for (const i of doDono) {
+    const coms = i.state === 'closed' ? [] : await comentariosDe(i.number);
     const doRobo = coms.erro ? [] : coms.filter((c) => quemFalou(c.user?.login, c.body) === 'robo');
     comandos.push({
       numero: i.number, agente: nomeDaMarca(marcaDoTitulo(i.title)), texto: i.body, quando: i.created_at,
@@ -179,9 +192,12 @@ export async function montarEstado(gh, agora = Date.now()) {
   const plano = await seguro(async () => {
     const [tp, ta] = await Promise.all([gh.arquivo(PLANO), gh.arquivo(FASE_A)]);
     if (tp == null || ta == null) throw new Error('arquivo do plano não encontrado na main');
-    return montarFases(itensDoPlano(tp), itensFaseA(ta, tp), reservas.filter((r) => r.estado === 'em-curso'), AGENTES);
+    return montarFases(itensDoPlano(tp), itensFaseA(ta), reservas.filter((r) => r.estado === 'em-curso'), AGENTES);
   });
   if (plano.erro) erros.push(`Plano: ${plano.erro}`);
+  else for (const f of plano) for (const i of f.itens) {
+    if (i.estado === 'naodeclarada') erros.push(`Plano: a etapa ${i.id} não tem a linha "Situação:" em ${FASE_A}; a situação dela não é adivinhada`);
+  }
 
   return {
     agora: new Date(agora).toISOString(),
@@ -194,12 +210,21 @@ export async function montarEstado(gh, agora = Date.now()) {
   };
 }
 
+// Fila do dono: os itens "- [ ]" com as linhas de continuação (recuadas) juntas — o QUADRO real
+// quebra cada item em várias linhas, e ler só a 1ª cortava a instrução no meio da frase.
 export function filaDoDono(quadro) {
   const sec = /## Fila do dono[^\n]*\n([\s\S]*?)(?=\n## |$)/.exec(quadro)?.[1] ?? '';
-  return sec.split('\n').filter((l) => /^- \[ \]/.test(l)).map((l) => l.replace(/^- \[ \]\s*/, '').trim());
+  const itens = [];
+  let atual = null;
+  for (const l of sec.split('\n')) {
+    if (/^- \[ \]/.test(l)) { atual = l.replace(/^- \[ \]\s*/, '').trim(); itens.push(atual); }
+    else if (/^- /.test(l) || !l.trim() || /^\S/.test(l)) atual = null;
+    else if (atual !== null) itens[itens.length - 1] = `${itens.at(-1)} ${l.trim()}`;
+  }
+  return itens;
 }
 
-async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes }) {
+async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes, exigidos, bloqueios }) {
   const ag = { id: a.id, nome: a.nome, raia: a.raia ?? null, agenda: a.agenda, semLeitura: [] };
   if (!fontes.issues) ag.semLeitura.push('tarefa');
   if (!fontes.prs) ag.semLeitura.push('PR');
@@ -279,13 +304,14 @@ async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes }) {
     }));
     // Falha na leitura do PR ou do status não pode virar "em andamento" calado.
     if (det.erro || st.erro || runs.erro) ag.semLeitura.push('detalhe do PR');
-    const tudoOk = Array.isArray(checks) && checks.length > 0 && checks.every((c) => c.estado === 'ok' || c.estado === 'pulado')
-      && !st.erro && st.state === 'success';
+    // Bloqueios ilegíveis (issues falharam) contam como 1: não dá para afirmar que não há.
+    const avaliacao = (det.erro || runs.erro || st.erro) ? { ok: false, motivos: ['sem leitura do detalhe do PR'] }
+      : prontoParaMerge({ checkRuns: runs.check_runs, statusCombinado: st.state, mergeable: det.mergeable, corpo: det.body, bloqueiosAbertos: bloqueios ?? 1, exigidos });
     ag.pr = {
       numero: pr.number, titulo: pr.title, head: pr.head.sha, atualizado: pr.updated_at,
       mergeable: det.erro ? null : det.mergeable,
       checks, statusCombinado: st.erro ? null : st.state,
-      pronto: tudoOk && !det.erro && det.mergeable === true,
+      pronto: avaliacao.ok, faltaParaMerge: avaliacao.motivos,
       aComMao: comMao(pr.body),
     };
   } else ag.pr = null;

@@ -32,7 +32,7 @@ export const AGENTES = [
 export const INTEGRADOR = {
   id: 'integrador', nome: 'Integrador', marca: '[integrador]',
   branch: /^claude\/robo-integrador-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo-integrador',
-  agenda: [['Junta os PRs aprovados', '04:30']],
+  agenda: [['Junta os PRs aprovados', '04:00']],
 };
 
 // O que o robô já sabe fazer, do lado dele. Enquanto estiver false, o painel AVISA em vez de

@@ -10,6 +10,7 @@ import { criarGitHub } from '../lib/github.mjs';
 import { itensDoPlano, itensFaseA, montarFases } from '../lib/plano.mjs';
 import { montarEstado, fatiasDaReserva, acaoDaFoto, filaDoDono, quemFalou, estadoDaReserva, janelaAtual } from '../lib/estado.mjs';
 import { responder, comandar, fazerMerge } from '../lib/acoes.mjs';
+import { jobsDoSuites, prontoParaMerge, veredictosDosRevisores, SONAR } from '../lib/regras.mjs';
 import { cookieDeSessao, sessaoValida, bloqueado, registrarErro, zerarTentativas, senhaConfere } from '../lib/acesso.mjs';
 import { AGENTES, INTEGRADOR, PLANO, FASE_A } from '../lib/config.mjs';
 
@@ -28,7 +29,8 @@ function falso(rotas) {
     const achou = Object.entries(rotas).find(([k]) => k === chave || (k.endsWith('*') && chave.startsWith(k.slice(0, -1))));
     const r = achou ? (typeof achou[1] === 'function' ? achou[1](op) : achou[1]) : { status: 404, body: { message: 'Not Found' } };
     const status = r.status ?? 200;
-    return { ok: status < 400, status, text: async () => JSON.stringify(r.body ?? r) };
+    // Envelope { status, body } só quando há `status`: um PR real também tem o campo `body` (a descrição).
+    return { ok: status < 400, status, text: async () => JSON.stringify(r.status !== undefined ? r.body : r) };
   };
   return { gh: criarGitHub({ token: TOKEN, fetch }), chamadas };
 }
@@ -46,23 +48,25 @@ test('plano real: cada fase tem itens, e a Fase 4 (Situação na 4ª coluna) nã
   assert.equal(new Set(itens.map((i) => i.id)).size, itens.length, 'item repetido');
 });
 
-test('Fase A: último estado de CADA PARTE; feita só com todas as partes FEITO', () => {
-  // Real: A2 tem duas linhas, ambas FEITO. (A1 não é afirmada contra o plano real: o estado dela
-  // muda quando a cópia diária for registrada, e o teste afirma comportamento, não o dia de hoje.)
-  assert.equal(itensFaseA(ler(FASE_A), ler(PLANO)).find((i) => i.id === 'A2').situacao, 'FEITO');
-  const fase = '### A9 · Teste\n';
-  const linha = (parte, est) => `| 1/12 | Fase A, A9 ${parte} | ${est} | z |`;
-  const sit = (...ls) => itensFaseA(fase, ls.join('\n'))[0].situacao;
-  assert.equal(sit(linha('(fontes 1 a 3)', 'CORRIGIR'), linha('(fonte 4)', 'CORRIGIR'), linha('(fonte 5)', 'FEITO')), 'PARCIAL', 'fonte 5 feita não fecha a etapa');
-  assert.equal(sit(linha('(restauração)', 'FEITO'), linha('(cópia diária)', 'DESENVOLVER')), 'PARCIAL');
-  assert.equal(sit(linha('(y)', 'FEITO'), linha('(y)', 'CORRIGIR')), 'CORRIGIR', 'regressão da mesma parte desfaz o FEITO');
-  assert.equal(sit(linha('(a)', 'FEITO'), linha('(b)', 'FEITO')), 'FEITO');
-  assert.equal(sit(), '');
+test('Fase A: a situação vem da linha explícita "Situação:"; sem ela, NAO_DECLARADA (nunca adivinhada)', () => {
+  const t = '### A1 · Um (x)\n\nSituação: PARCIAL — y\n\ntexto\n### A2 · Dois\nSituação: FEITO\n### A3 · Três — z\n\nSituação: EM ANDAMENTO\n### A4 · Quatro\ntexto sem a linha\n#### sub\nSituação: FEITO\n';
+  const it = itensFaseA(t);
+  assert.deepEqual(it.map((i) => [i.id, i.situacao]), [['A1', 'PARCIAL'], ['A2', 'FEITO'], ['A3', 'ANDAMENTO'], ['A4', 'NAO_DECLARADA']], 'Situação debaixo de um subtítulo não vale: a linha fica logo abaixo do título');
+  assert.equal(itensFaseA('### A5 · Cinco\nsem situação\n')[0].situacao, 'NAO_DECLARADA');
+  const f = montarFases([], [{ id: 'A5', fase: 'A', nome: 'x', situacao: 'NAO_DECLARADA' }], [], AGENTES);
+  assert.equal(f.find((x) => x.id === 'A').itens[0].estado, 'naodeclarada');
+  assert.equal(f.find((x) => x.id === 'A').pct, 0, 'não declarada não conta como feita');
 });
 
-test('item numerado FEITO no plano real é lido como feito (0.13, escrito "**FEITO (24/11/2026).**")', () => {
-  const it = itensDoPlano(ler(PLANO)).find((i) => i.id === '0.13');
-  assert.equal(it?.situacao, 'FEITO');
+test('o arquivo real da Fase A declara a situação de todas as etapas', () => {
+  const it = itensFaseA(ler(FASE_A));
+  assert.ok(it.length >= 5);
+  assert.deepEqual(it.filter((i) => i.situacao === 'NAO_DECLARADA').map((i) => i.id), []);
+});
+
+test('item numerado com situação em negrito ("**FEITO (24/11/2026).**") é lido como feito', () => {
+  const t = '| ID | Tarefa | Prio. | Depende de | Papel | Situação | Pronto quando |\n|---|---|---|---|---|---|---|\n| 0.98 | **Um** | P2 | — | Claude | **FEITO (24/11/2026).** x | y |\n| **0.99** | **Dois** | P1 | — | Claude | DESENVOLVER. z | w |';
+  assert.deepEqual(itensDoPlano(t).map((i) => [i.id, i.situacao]), [['0.98', 'FEITO'], ['0.99', 'DESENVOLVER']]);
 });
 
 test('reserva aberta marca o item como em andamento, com o agente da raia; 1.K1 não casa 1.K10', () => {
@@ -116,9 +120,19 @@ test('janela de turno: dentro das 5 h do turno A da raia 1 e fora dela', () => {
   assert.equal(janelaAtual(ag, Date.parse('2026-12-03T22:00:00Z'))?.nome, 'Rede do fechamento');
 });
 
-test('fila do dono: só os itens não marcados', () => {
-  const q = '## Merge\n\n## Fila do dono — só ele faz\n\n- [ ] aplicar 0305\n- [x] feito antes\n\n## Calibração\n- [ ] não é da fila';
-  assert.deepEqual(filaDoDono(q), ['aplicar 0305']);
+test('fila do dono: só os itens não marcados, com as linhas de continuação juntas', () => {
+  const q = '## Merge\n\n## Fila do dono — só ele faz\n\n- [ ] aplicar 0305\n      em produção, depois do PR\n- [x] feito antes\n      continuação do feito\n\n## Calibração\n- [ ] não é da fila';
+  assert.deepEqual(filaDoDono(q), ['aplicar 0305 em produção, depois do PR']);
+});
+
+test('regra do merge: jobs do suites.yml pelo nome, vereditos por severidade', () => {
+  assert.deepEqual(jobsDoSuites('on: x\njobs:\n  a-b:\n    x: 1\n  c_d:\n    y: 2\nfim:\n  e:\n'), ['a-b', 'c_d']);
+  assert.deepEqual(veredictosDosRevisores(VEREDITO).map((v) => [v.medio, v.baixo]), [[0, 1], [0, 0]]);
+  const base = { checkRuns: [ok('a'), ok(SONAR)], statusCombinado: 'success', mergeable: true, corpo: VEREDITO, bloqueiosAbertos: 0, exigidos: ['a'] };
+  assert.equal(prontoParaMerge(base).ok, true);
+  assert.equal(prontoParaMerge({ ...base, exigidos: null }).ok, false, 'sem a lista de jobs, nunca pronto');
+  assert.equal(prontoParaMerge({ ...base, corpo: VEREDITO.replace('BAIXO 1', 'BAIXO 3') }).ok, false, 'mais de 2 BAIXO');
+  assert.equal(prontoParaMerge({ ...base, checkRuns: [ok('a'), { name: SONAR, status: 'completed', conclusion: 'failure' }] }).ok, false);
 });
 
 // ---------- estado ----------
@@ -206,6 +220,14 @@ test('sem branch (PR integrado e branch apagada), as fatias saem da main, não "
   assert.deepEqual(e.agentes.find((a) => a.id === 'claude').reserva.fatias.map((f) => f.feita), [true, true]);
 });
 
+test('cota: comando fechado não lê comentários, e só os 20 comandos mais recentes entram', async () => {
+  const fechados = Array.from({ length: 25 }, (_, k) => ({ number: 500 + k, user: DONO, title: `Dono: comando — c${k} [raia 1]`, body: `c${k}`, state: 'closed', created_at: '2026-12-01T00:00:00Z' }));
+  const { gh, chamadas } = falso(rotasBase({ 'GET issues?state=closed&per_page=50&sort=updated': fechados }));
+  const e = await montarEstado(gh, AGORA);
+  assert.equal(e.comandos.length, 20, 'só os 20 de número mais alto (#505 a #524)');
+  assert.ok(!chamadas.some((c) => /issues\/5\d\d\/comments/.test(c.chave)), 'nenhuma leitura de comentários de comando fechado');
+});
+
 test('quadro compartilhado ilegível entra em erros (a fila do dono não some calada)', async () => {
   const { gh } = falso(rotasBase({ 'GET contents/.claude/robo/QUADRO.md?ref=main': { status: 500, body: { message: 'boom' } } }));
   const e = await montarEstado(gh, AGORA);
@@ -257,22 +279,27 @@ test('comando: issue "Dono: comando — … [raia N]" com o texto inteiro no cor
   await assert.rejects(comandar(gh, { agente: 'outro', texto: 'x' }), /desconhecido/);
 });
 
-function rotasMerge({ head = 'h1', mergeable = true, runs, estado = 'success', ref = 'claude/robo-2026-12-03', origem = 'rodrigovaroto-wq/Oria-Digital' } = {}) {
+const SUITES = 'name: x\non: [push]\njobs:\n  banco:\n    runs-on: u\n  suites:\n    needs: [banco]\n';
+const VEREDITO = 'ACHADOS: 1 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 1)\n...\nACHADOS: 0 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 0)';
+const ok = (name) => ({ name, status: 'completed', conclusion: 'success' });
+function rotasMerge({ head = 'h1', mergeable = true, runs, estado = 'success', ref = 'claude/robo-2026-12-03', origem = 'rodrigovaroto-wq/Oria-Digital', corpo = VEREDITO, bloqueios = [] } = {}) {
   return {
-    'GET pulls/50': { state: 'open', head: { ref, sha: head, repo: { full_name: origem } }, mergeable },
-    [`GET commits/${head}/check-runs?per_page=100`]: { check_runs: runs ?? [{ name: 'suites', status: 'completed', conclusion: 'success' }, { name: 'SonarCloud Code Analysis', status: 'completed', conclusion: 'success' }] },
+    'GET pulls/50': { state: 'open', head: { ref, sha: head, repo: { full_name: origem } }, mergeable, body: corpo },
+    'GET contents/.github/workflows/suites.yml?ref=main': { content: b64(SUITES) },
+    'GET issues?state=open&per_page=100&page=1': bloqueios,
+    [`GET commits/${head}/check-runs?per_page=100`]: { check_runs: runs ?? [ok('banco'), ok('suites'), ok('SonarCloud Code Analysis')] },
     [`GET commits/${head}/status`]: { state: estado },
     'PUT pulls/50/merge': { merged: true, sha: 'm1' },
   };
 }
 
 test('merge: funde com sha = head conferido; recusa checks pendentes, status não-success, head mudado e conflito', async () => {
-  const ok = falso(rotasMerge());
-  await fazerMerge(ok.gh, { numero: 50, headVisto: 'h1' });
-  assert.deepEqual(ok.chamadas.at(-1).corpo, { merge_method: 'merge', sha: 'h1' });
+  const certo = falso(rotasMerge());
+  await fazerMerge(certo.gh, { numero: 50, headVisto: 'h1' });
+  assert.deepEqual(certo.chamadas.at(-1).corpo, { merge_method: 'merge', sha: 'h1' });
 
-  const pend = falso(rotasMerge({ runs: [{ name: 'e2e', status: 'in_progress', conclusion: null }] }));
-  await assert.rejects(fazerMerge(pend.gh, { numero: 50, headVisto: 'h1' }), /e2e/);
+  const pend = falso(rotasMerge({ runs: [ok('banco'), { name: 'suites', status: 'in_progress', conclusion: null }, ok('SonarCloud Code Analysis')] }));
+  await assert.rejects(fazerMerge(pend.gh, { numero: 50, headVisto: 'h1' }), /suites: rodando/);
   assert.ok(!pend.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge com check pendente');
 
   const st = falso(rotasMerge({ estado: 'pending' }));
@@ -285,7 +312,19 @@ test('merge: funde com sha = head conferido; recusa checks pendentes, status nã
   await assert.rejects(fazerMerge(conf.gh, { numero: 50, headVisto: 'h1' }), /conflito/);
 
   const vazio = falso(rotasMerge({ runs: [] }));
-  await assert.rejects(fazerMerge(vazio.gh, { numero: 50, headVisto: 'h1' }), /Nenhum check/);
+  await assert.rejects(fazerMerge(vazio.gh, { numero: 50, headVisto: 'h1' }), /ainda não apareceu/);
+
+  // Pelo NOME: o Sonar ausente (atrasado) não passa, mesmo com todos os presentes verdes.
+  const semSonar = falso(rotasMerge({ runs: [ok('banco'), ok('suites')] }));
+  await assert.rejects(fazerMerge(semSonar.gh, { numero: 50, headVisto: 'h1' }), /SonarCloud Code Analysis: ainda não apareceu/);
+  // Veredito dos revisores e bloqueio aberto da raia.
+  const semVeredito = falso(rotasMerge({ corpo: 'sem revisão' }));
+  await assert.rejects(fazerMerge(semVeredito.gh, { numero: 50, headVisto: 'h1' }), /veredito dos dois revisores/);
+  const medio = falso(rotasMerge({ corpo: VEREDITO.replace('MÉDIO 0, BAIXO 0', 'MÉDIO 1, BAIXO 0') }));
+  await assert.rejects(fazerMerge(medio.gh, { numero: 50, headVisto: 'h1' }), /MÉDIO/);
+  const bloq = falso(rotasMerge({ bloqueios: [{ user: DONO, title: 'Robô: bloqueio — x [raia 1]', number: 9 }] }));
+  await assert.rejects(fazerMerge(bloq.gh, { numero: 50, headVisto: 'h1' }), /bloqueio/);
+  for (const x of [semSonar, semVeredito, medio, bloq]) assert.ok(!x.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge');
 
   // Repo público: PR de fork com nome de branch de robô, branch que não é de trabalho, e pedido sem head.
   const fork = falso(rotasMerge({ origem: 'atacante/Oria-Digital' }));
