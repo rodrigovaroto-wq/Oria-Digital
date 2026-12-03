@@ -27,6 +27,8 @@ test('modo citado que não existe no script é acusado', () => {
   assert.ok(e.some((x) => /turno\.md: cita o modo "pausar"/.test(x)), e.join('\n'));
   const e2 = verificar(com('script', '  ocupados)', '  ocupado)'), AGENTES);
   assert.ok(e2.some((x) => /modo "ocupados"/.test(x)), 'modo renomeado no script e não na prosa');
+  const e3 = verificar(com('turno', 'checkpoint.sh <branch> testes', 'checkpoint.sh <branch> teste'), AGENTES);
+  assert.ok(e3.some((x) => /modo "teste"/.test(x)), 'seletor <branch> também é conferido');
 });
 
 test('"passo N.M" que não existe é acusado, no próprio arquivo e no outro', () => {

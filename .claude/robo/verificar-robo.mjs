@@ -37,9 +37,11 @@ export function modosDoScript(script) {
   return new Set([...script.slice(ini).matchAll(/^ {2}([a-z]+)\)/gm)].map((m) => m[1]));
 }
 
-// "checkpoint.sh <sel> <modo>" com o seletor em qualquer forma: -, raia2, <sel>, i, "$sel".
+// "checkpoint.sh <sel> <modo>" com o seletor em qualquer forma: -, raia2, <sel>, <branch>, i, "$sel".
 export function modosCitados(texto) {
-  return [...texto.matchAll(/checkpoint\.sh\s+(?:-|raia\d|<sel>|i|integrador|"\$\w+")\s+([a-z]+)/g)].map((m) => m[1]);
+  // `<branch>` também: as 13 citações que decidem commit e merge (testes, fora, classificar, guardar…)
+  // usam esse seletor, e ficavam sem conferência (revisor, 03/12/2026).
+  return [...texto.matchAll(/checkpoint\.sh\s+(?:-|raia\d|<[a-z]+>|i|integrador|"\$\w+")\s+([a-z]+)/g)].map((m) => m[1]);
 }
 
 // Passos de um arquivo: "N" de cada "## N." e "N.M" de cada item "M." no começo de linha dentro dele.
