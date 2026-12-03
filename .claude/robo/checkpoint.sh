@@ -160,7 +160,7 @@ so_linha_da_migration() {
 # com aviso no stderr. Quem chama decide o lado seguro: o colisao segura; o fora para (exit 7),
 # porque para ele "segura" quer dizer "cobre", e a dúvida viraria aceitação. Casa qualquer
 # commit "Reserva: #N <algo>" — fatia, parcial ou correção: o parcial do 0.7 (B) também é
-# trabalho do item a caminho (revisor, verificação 4 do classificar). Antes: avisa no stderr: o lado seguro é segurar, mas o motivo não pode virar "colisão" calado
+# trabalho do item a caminho (revisor, verificação 4 do classificar). O aviso no stderr existe porque o motivo não pode virar "colisão" calado
 # (revisor, verificação final dos ajustes). Cache por reserva: a descartada fica aberta para
 # sempre, e uma chamada ao gh por caminho multiplicava o risco de limite de uso.
 declare -A A_CAMINHO=()
