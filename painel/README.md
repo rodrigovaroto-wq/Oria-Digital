@@ -135,8 +135,8 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
 node --test 'painel/test/*.test.mjs'
 ```
 
-São 34 testes, contra um GitHub falso, sem rede, cobrindo 43 proteções. Os da tela rodam o código
-real de `index.html` (os blocos `<recarga>` e `<chips>`). Medido em 03/12/2026, no código deste PR: desligar uma proteção por
+São 35 testes, contra um GitHub falso, sem rede, cobrindo 46 proteções. Os da tela rodam o código
+real de `index.html` (os blocos `<recarga>`, `<chips>` e `<sessao>`). Medido em 03/12/2026, no código deste PR: desligar uma proteção por
 vez reprova testes assim:
 
 | Proteção desligada | Testes reprovados |
@@ -180,6 +180,8 @@ vez reprova testes assim:
 | Conversa com 100+ comentários não é lida e não custa chamada (cota) | 1 |
 | Página de comentários que volta cheia = "sem leitura" | 1 |
 | No máximo 1 carga automática por minuto por aba (freio ou a hora gravada no `carregar()` real) | 1 |
-| Ação do dono durante uma carga roda outra carga ao fim | 1 |
+| Ação do dono durante uma carga roda outra carga ao fim; automática, não | 1 |
+| 401 de pedido anterior ao login não volta para a senha | 1 |
+| Visão geral e contador com o mesmo critério (respondida sai) | 1 + 1 |
 | Pendência com conversa ilegível leva o chip "Sem leitura" | 1 |
 | Comando com comentários ilegíveis = "sem leitura" | 1 |

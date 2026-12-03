@@ -558,11 +558,33 @@ test('tela: ação do dono durante uma carga roda outra carga ao fim; evento aut
   const { tela, carregar } = telaReal();
   tela.imediato = false; tela.t = 100_000;
   carregar(); assert.equal(tela.pedidos, 1);
-  tela.ouvintes.focus(); carregar(true); assert.equal(tela.pedidos, 1, 'nada em paralelo');
+  // carregar() sem argumento é o caminho de todo evento automático depois do freio.
+  carregar(); carregar(true); assert.equal(tela.pedidos, 1, 'nada em paralelo');
   tela.pendente.shift()({ agora: '2026-12-03T16:00:00Z' }); await assentar();
   assert.equal(tela.pedidos, 2, 'a carga pedida pela ação roda depois da que estava no meio');
   tela.pendente.shift()({ agora: '2026-12-03T16:00:01Z' }); await assentar();
-  assert.equal(tela.pedidos, 2, 'o focus durante a carga não vira carga extra');
+  assert.equal(tela.pedidos, 2, 'a carga automática pedida durante a outra não vira carga extra');
+  // Só a automática durante a carga: nenhuma extra (revisor de segurança, 10º ciclo: misturada com a
+  // do dono, ela não reprovava sem o guarda `doDono`).
+  carregar(); carregar(); assert.equal(tela.pedidos, 3);
+  tela.pendente.shift()({ agora: '2026-12-03T16:00:02Z' }); await assentar();
+  assert.equal(tela.pedidos, 3, 'automática durante carga não agenda outra');
+});
+
+// Revisor de segurança, 10º ciclo (BAIXO): 401 de uma carga anterior ao login voltava à tela de senha.
+test('tela: 401 de pedido feito antes do login não devolve a tela de senha; depois dele, devolve', async () => {
+  const bloco = /\/\/ <sessao>[^\n]*\n([\s\S]*?)\/\/ <\/sessao>/.exec(ler('painel/index.html'))?.[1];
+  assert.ok(bloco, 'bloco <sessao> presente em index.html');
+  let soltar, telasDeSenha = 0;
+  const fetch = () => new Promise((r) => { soltar = r; });
+  const { api, novaSessao } = new Function('fetch', 'mostrarLogin', `${bloco}\nreturn { api, novaSessao };`)(fetch, () => telasDeSenha++);
+  const r401 = { status: 401, ok: false, json: async () => ({ erro: 'Entre de novo' }) };
+  const velha = api('estado'); novaSessao(); soltar(r401);
+  await assert.rejects(velha, (e) => e.velha === true);
+  assert.equal(telasDeSenha, 0, 'login certo não volta para a senha');
+  const nova = api('estado'); soltar(r401);
+  await assert.rejects(nova, /Entre de novo/);
+  assert.equal(telasDeSenha, 1, 'sessão que expirou de verdade volta para a senha');
 });
 
 // Revisor de fidelidade, 9º ciclo (BAIXO): pendência com conversa ilegível parecia pendência comum.
@@ -574,4 +596,9 @@ test('tela: pendência com conversa ilegível leva o chip "Sem leitura"', () => 
   assert.equal(chipLeitura({ conversa: [] }), '');
   assert.equal(chipLeitura({ tipo: 'producao' }), '');
   assert.equal((html.match(/\$\{chipLeitura\(p\)\}/g) ?? []).length, 2, 'na Visão geral e na página Pendências');
+  // Revisor de fidelidade, 10º ciclo (BAIXO): a Visão geral listava a já respondida; o contador não.
+  const precisaDeVoce = new Function(`${bloco}\nreturn precisaDeVoce;`)();
+  const ps = [{ numero: 1, aguardando: false }, { numero: 2, aguardando: true }, { numero: 3, aguardando: null }, { tipo: 'producao' }];
+  assert.deepEqual(precisaDeVoce(ps).map((p) => p.numero ?? p.tipo), [2, 3, 'producao'], 'respondida sai; ilegível e produção ficam');
+  assert.equal((html.match(/precisaDeVoce\(estado\.pendencias\)/g) ?? []).length, 2, 'o contador e a Visão geral usam o mesmo critério');
 });

@@ -285,6 +285,9 @@ const ACOES = { criando: ["Criando", "c-next"], revisando: ["Revisando", "c-work
 // <chips> Pendência com a conversa ilegível (100+ comentários, ou falha do GitHub): o chip diz isso
 // no cabeçalho, como no comando. Sem ele, parecia uma pendência comum (revisor de fidelidade, 9º ciclo).
 function chipLeitura(p) { return p.conversa?.erro ? `<span class="chip c-bad">Sem leitura</span>` : ""; }
+// O que "precisa de você": um critério só para o contador da lateral e a Visão geral. A já
+// respondida (aguardando false) sai; a ilegível (null) fica (revisor de fidelidade, 10º ciclo).
+function precisaDeVoce(ps) { return ps.filter((p) => p.aguardando !== false); }
 // </chips>
 const TIPOS = { pergunta: ["Pergunta", "c-work"], bloqueio: ["Bloqueio", "c-bad"], alerta: ["Alerta", "c-bad"], aprovar: ["Aprovar", "c-ok"], producao: ["Produção", "c-next"] };
 let estado = null, abertos = new Set(["primeira"]);
@@ -318,18 +321,28 @@ const fase = (item) => /^A\d/.test(item ?? "") ? "Fase A" : (/^(\d)\./.exec(item
 const erroBox = (msg) => `<div class="errbox">Não consegui ler isto no GitHub: ${esc(msg)}. O que aparece pode estar desatualizado.</div>`;
 function toast(m) { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), 2800); }
 
+// <sessao> Resposta 401 de um pedido feito ANTES do último login é velha: não devolve a tela de senha.
+// Sem isso, uma carga automática no ar durante o login voltava à senha depois de um login certo
+// (revisor de segurança, 10º ciclo).
+let sessao = 0;
+function novaSessao() { sessao++; }
 async function api(rota, dados) {
+  const minha = sessao;
   const r = await fetch(`/api/${rota}`, dados ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(dados) } : {});
   const j = await r.json().catch(() => ({ erro: `Resposta inválida (${r.status})` }));
-  if (r.status === 401 && rota !== "entrar" && rota !== "merge") { mostrarLogin(); throw new Error(j.erro); }
+  if (r.status === 401 && rota !== "entrar" && rota !== "merge") {
+    if (minha !== sessao) { const velha = new Error("resposta de antes do login"); velha.velha = true; throw velha; }
+    mostrarLogin(); throw new Error(j.erro);
+  }
   if (!r.ok) throw new Error(j.erro ?? `Erro ${r.status}`);
   return j;
 }
+// </sessao>
 
 function mostrarLogin() { $(".app").hidden = true; $("#login").hidden = false; $("#senha").focus(); }
 $("#flogin").addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { await api("entrar", { senha: $("#senha").value }); $("#senha").value = ""; $("#login").hidden = true; $(".app").hidden = false; carregar(); }
+  try { await api("entrar", { senha: $("#senha").value }); novaSessao(); $("#senha").value = ""; $("#login").hidden = true; $(".app").hidden = false; carregar(true); }
   catch (err) { const p = $("#loginErro"); p.textContent = err.message; p.hidden = false; }
 });
 $("#sair").addEventListener("click", async (e) => { e.preventDefault(); await api("sair", {}).catch(() => {}); mostrarLogin(); });
@@ -382,7 +395,7 @@ function trabalho(a) {
 const topoErros = () => estado.erros.map(erroBox).join("");
 function paginaGeral() {
   const ags = estado.agentes.filter((a) => a.id !== "integrador");
-  const pend = estado.pendencias.slice(0, 5);
+  const pend = precisaDeVoce(estado.pendencias).slice(0, 5);
   const plano = estado.plano;
   return `<section class="page">
     <div class="page-h"><h1>Visão geral</h1><div class="row"><span class="upd">Atualiza sozinho a cada minuto</span>
@@ -527,7 +540,7 @@ function desenhar() {
 }
 
 function lateral() {
-  const n = estado.pendencias.filter((p) => p.aguardando !== false).length;
+  const n = precisaDeVoce(estado.pendencias).length;
   const b = $("#nPend"); b.textContent = n; b.hidden = !n;
   for (const a of estado.agentes) { const s = document.querySelector(`[data-st="${a.id}"]`); if (s) s.className = `st ${a.vivo === null || a.naoRodou ? "bad" : a.vivo ? "ok" : "stop"}`; }
   $("#mergeAuto").textContent = estado.mergeAutomatico == null ? "Merge automático: sem leitura" : `Merge automático ${estado.mergeAutomatico ? "ligado" : "desligado"}`;
@@ -558,7 +571,7 @@ async function carregar(doDono = false) {
     if (meu !== pedido) return;            // resposta velha não sobrescreve a nova
     estado = novo; falhaDesde = null; lateral(); desenhar();
   } catch (e) {
-    if (!$("#login").hidden) return;
+    if (e.velha || !$("#login").hidden) return;
     falhaDesde ??= new Date();
     if (!estado) { $("#conteudo").innerHTML = `<section class="page">${erroBox(e.message)}</section>`; return; }
     $("#upd").textContent = `Sem atualizar desde ${horaSP(new Date(estado.agora))}`;
