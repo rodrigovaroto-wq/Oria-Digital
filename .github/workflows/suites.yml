@@ -220,8 +220,8 @@ jobs:
         run: bash .claude/robo/testar-checkpoint.sh
 
       # O painel do dono (Vercel, pasta painel/) lê o GitHub e escreve nele em nome do dono:
-      # resposta, comando e merge. A suíte (28 testes) usa um GitHub falso, sem rede. Medido em
-      # 03/12/2026: cada uma das 31 proteções, desligada, reprova de 1 a 7 testes (tabela no
+      # resposta, comando e merge. A suíte (29 testes) usa um GitHub falso, sem rede. Medido em
+      # 03/12/2026: cada uma das 34 proteções, desligada, reprova de 1 a 7 testes (tabela no
       # painel/README.md).
       - name: Painel do dono — GitHub falso
         run: node --test 'painel/test/*.test.mjs'

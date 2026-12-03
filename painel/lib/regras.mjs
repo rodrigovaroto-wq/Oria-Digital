@@ -47,9 +47,15 @@ export function prontoParaMerge({ checkRuns, statusCombinado, mergeable, corpo, 
   }
   if (statusCombinado !== 'success') motivos.push(`status combinado: ${statusCombinado ?? 'sem leitura'}`);
   if (mergeable !== true) motivos.push(mergeable === false ? 'conflito com a main' : 'o GitHub ainda calcula se pode entrar');
-  const v = veredictosDosRevisores(corpo);
+  // O veredito é o das DUAS ÚLTIMAS linhas "ACHADOS:" — o ciclo mais recente. O integrador, ao
+  // revisar um head novo, acrescenta as linhas dele ao fim da descrição (integrador.md, passo 5);
+  // somar as antigas recusaria por BAIXO de um head que nem existe mais.
+  // Teto conhecido: o passo 2.4 do fechamento deixa um 3º revisor descartar por escrito um achado
+  // falso, e a saída literal com "MÉDIO 1" fica no PR. O painel não lê esse descarte e recusa (erra
+  // para o lado seguro); o merge desse PR fica com o robô (merge automático) ou com uma revisão nova.
+  const v = veredictosDosRevisores(corpo).slice(-2);
   if (v.length < 2) motivos.push('a descrição não traz o veredito dos dois revisores');
-  else if (v.some((x) => x.critico || x.alto || x.medio)) motivos.push('revisor com achado CRÍTICO, ALTO ou MÉDIO');
+  else if (v.some((x) => x.critico || x.alto || x.medio)) motivos.push('revisor com achado CRÍTICO, ALTO ou MÉDIO (se um 3º revisor o descartou, o painel não lê o descarte: o merge fica com o robô)');
   else if (v.reduce((t, x) => t + x.baixo, 0) > 2) motivos.push('mais de 2 achados BAIXO somando os revisores');
   if (bloqueiosAbertos > 0) motivos.push(`${bloqueiosAbertos} bloqueio(s) aberto(s) da raia`);
   return { ok: motivos.length === 0, motivos };
@@ -98,7 +104,7 @@ export async function avaliarMerge(gh, { pr, bloqueiosAbertos }) {
       && Array.isArray(cmp.files) && cmp.files.length > 0 && cmp.files.every((f) => QUADRO.test(f.filename) && (!f.previous_filename || QUADRO.test(f.previous_filename)))));
     if (!soQuadro) r.motivos.push(`o head mudou depois da revisão (revisado ${rev.slice(0, 7)}, head ${head.slice(0, 7)}): precisa de nova revisão`);
   }
-  if (base.behind_by > 0) r.motivos.push(`a main andou ${base.behind_by} commit(s) depois deste head: o integrador ou o próximo fechamento atualiza e revisa`);
+  if (base.behind_by > 0) r.motivos.push(`a main andou ${base.behind_by} commit(s) depois deste head: o integrador (04:00) ou a rede da raia atualiza, revisa e registra no PR`);
   r.ok = r.motivos.length === 0;
   return { checkRuns: runs.check_runs, statusCombinado: st.state, ...r };
 }

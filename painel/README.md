@@ -65,8 +65,8 @@ separado do portal do cliente.
 1. Cada job do `.github/workflows/suites.yml` **do próprio head do PR** com `success`, pelo nome,
    mais o "SonarCloud Code Analysis".
 2. Status combinado `success` e `mergeable`.
-3. Na descrição do PR, as duas linhas
-   `ACHADOS: n (CRÍTICO a, ALTO b, MÉDIO c, BAIXO d)` dos revisores, sem CRÍTICO, ALTO nem MÉDIO
+3. Na descrição do PR, as duas últimas linhas
+   `ACHADOS: n (CRÍTICO a, ALTO b, MÉDIO c, BAIXO d)` (o ciclo mais recente de revisão), sem CRÍTICO, ALTO nem MÉDIO
    e com no máximo 2 BAIXO somando os dois revisores.
 4. Nenhuma issue `Robô: bloqueio —` aberta da raia, nem sem marca de raia, que vale para todas.
 5. O head atual é o revisado: a linha `Revisado: <sha>` da descrição (a última) é o head, ou o
@@ -120,7 +120,7 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
 node --test 'painel/test/*.test.mjs'
 ```
 
-São 28 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
+São 29 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
 vez reprova testes assim:
 
 | Proteção desligada | Testes reprovados |
@@ -157,3 +157,5 @@ vez reprova testes assim:
 | Compare sem `files` não conta como "só o quadro" | 1 |
 | Lista paginada no teto vira erro, não lista completa | 1 |
 | Issues abertas filtradas pelo dono na consulta | 3 |
+| Selo da tela pela mesma avaliação do botão | 1 |
+| Veredito do ciclo mais recente (duas últimas linhas) | 1 |

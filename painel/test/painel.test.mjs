@@ -134,6 +134,10 @@ test('regra do merge: jobs do suites.yml pelo nome, vereditos por severidade', (
   assert.equal(prontoParaMerge({ ...base, corpo: VEREDITO.replace('BAIXO 1', 'BAIXO 3') }).ok, false, 'mais de 2 BAIXO');
   const doisEDois = 'ACHADOS: 2 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 2)\nACHADOS: 2 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 2)';
   assert.equal(prontoParaMerge({ ...base, corpo: doisEDois }).ok, false, '2 + 2 BAIXO = 4, acima do critério que soma os revisores');
+  // O veredito é o do ciclo mais recente (as duas últimas linhas), não a soma de todos os ciclos.
+  const velhoENovo = 'ACHADOS: 3 (CRÍTICO 0, ALTO 0, MÉDIO 1, BAIXO 2)\nACHADOS: 2 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 2)\n' + VEREDITO;
+  assert.equal(prontoParaMerge({ ...base, corpo: velhoENovo }).ok, true, 'linhas do ciclo anterior não contam');
+  assert.equal(prontoParaMerge({ ...base, corpo: VEREDITO + '\nACHADOS: 1 (CRÍTICO 0, ALTO 0, MÉDIO 1, BAIXO 0)' }).ok, false, 'MÉDIO no ciclo mais recente recusa');
   assert.equal(prontoParaMerge({ ...base, checkRuns: [ok('a'), { name: SONAR, status: 'completed', conclusion: 'failure' }] }).ok, false);
 });
 
@@ -428,4 +432,34 @@ test('lista paginada que bate no teto vira erro, e as issues abertas vêm filtra
   const certo = falso(rotasMerge());
   await fazerMerge(certo.gh, { numero: 50, headVisto: 'aaaa111' });
   assert.ok(certo.chamadas.some((c) => c.chave.startsWith('GET issues?state=open&creator=rodrigovaroto-wq&')), 'o filtro pelo dono vai na consulta, antes da paginação');
+});
+
+// Revisor de fidelidade, 5º ciclo (MÉDIO): o selo da tela não tinha teste — trocar `pronto` por
+// `true` deixava a suíte verde. O selo usa a MESMA avaliação do botão (regras.mjs).
+test('selo "Pronto para aprovar": só no head revisado e sem a main ter andado; senão diz o que falta', async () => {
+  const R = 'claude/robo-2026-12-03', repo = { full_name: 'rodrigovaroto-wq/Oria-Digital' };
+  const pr = (head, corpo) => ({ number: 60, title: 'raia 1', body: corpo, updated_at: '2026-12-03T15:00:00Z', head: { ref: R, sha: head, repo }, base: { repo } });
+  const rotasPR = (head, corpo, atras = 0, extra = {}) => rotasBase({
+    'GET pulls?state=open&per_page=100&page=1': [pr(head, corpo)],
+    'GET pulls/60': { ...pr(head, corpo), state: 'open', mergeable: true },
+    [`GET commits/${head}/check-runs?per_page=100`]: { check_runs: [ok('banco'), ok('suites'), ok(SONAR)] },
+    [`GET commits/${head}/status`]: { state: 'success' },
+    [`GET contents/.github/workflows/suites.yml?ref=${head}`]: { content: b64(SUITES) },
+    [`GET compare/main...${head}`]: { status: 200, body: { status: 'ahead', ahead_by: 1, behind_by: atras } },
+    ...extra,
+  });
+  const pronto = (await montarEstado(falso(rotasPR('aaaa111', VEREDITO)).gh, AGORA));
+  const c = pronto.agentes.find((a) => a.id === 'claude');
+  assert.equal(c.pr.pronto, true, c.pr.faltaParaMerge.join('; '));
+  assert.ok(pronto.pendencias.some((x) => x.tipo === 'aprovar'), 'merge automático desligado: PR pronto vira pendência de aprovar');
+
+  const naoRevisado = (await montarEstado(falso(rotasPR('cccc333', VEREDITO, 0, { 'GET compare/aaaa111...cccc333': { status: 200, body: { status: 'ahead', files: [{ filename: 'painel/lib/acoes.mjs' }] } } })).gh, AGORA)).agentes.find((a) => a.id === 'claude');
+  assert.equal(naoRevisado.pr.pronto, false);
+  assert.ok(naoRevisado.pr.faltaParaMerge.some((m) => /head mudou depois da revisão/.test(m)));
+
+  const atras = await montarEstado(falso(rotasPR('aaaa111', VEREDITO, 3)).gh, AGORA);
+  const a = atras.agentes.find((x) => x.id === 'claude');
+  assert.equal(a.pr.pronto, false);
+  assert.ok(a.pr.faltaParaMerge.some((m) => /main andou 3/.test(m)));
+  assert.ok(!atras.pendencias.some((x) => x.tipo === 'aprovar'), 'PR atrás da main não pede aprovação');
 });
