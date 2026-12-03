@@ -41,6 +41,10 @@ if [ "$post" = s ]; then
 fi
 case "$url" in
   *matching-refs*) [ "${GH_FALHA_REFS:-0}" = 1 ] && { echo "gh: HTTP 502" >&2; exit 1; }; git ls-remote "$REMOTO" 'refs/heads/claude/robo-*' | awk '{printf "%s{\"ref\":\"%s\"}", (NR>1?",":"["), $2} END{if(NR==0)printf "["; print "]"}' | jq -r "$filtro" ;;
+  */pulls*) [ "${GH_FALHA_PULLS:-0}" = 1 ] && { echo "gh: HTTP 502" >&2; exit 1; }
+    if [ -n "${GH_PULLS:-}" ]; then jq -r "${filtro:-.}" < "$GH_PULLS"; else echo '[]' | jq -r "${filtro:-.}"; fi ;;
+  */actions/runs*)
+    if [ -n "${GH_RUNS:-}" ]; then jq -r "${filtro:-.}" < "$GH_RUNS"; else echo '{"workflow_runs":[]}' | jq -r "${filtro:-.}"; fi ;;
   */issues/[0-9]*)
     num="${url##*/}"; jq ".[] | select(.number == $num)" < "$GH_ISSUES" | jq -r "${filtro:-.}" ;;
   *issues*)
@@ -538,6 +542,78 @@ s="$(cp_ "$R2" testes)"; confere "teste SQL apagado → TESTE-APAGADO" tem "$s" 
 confere "e conta os dois achados" tem "$s" "TESTES-OK 2"
 git switch -q -c outra
 s="$(cp_ "$R2" testes)"; rc=$?; confere "testes com HEAD fora da branch → PAROU 4" test "$rc" = 4
+
+# Arquivos das sessões do dono: PR aberto e branch não-robô com commit nas últimas 48 h.
+novo_remoto
+export GH_PULLS="$base/pulls.json"; echo '[]' > "$GH_PULLS"
+corpo50="$(printf '## Item\nX\n\n## Fatias\n1. uma\n\n## Arquivos\n- `N8N/lib/`\n- `doc.md`\n')"
+jq -n --arg b "$corpo50" '[{number:50,title:"Robô: trabalho — X [raia 2]",body:$b,user:{login:"rodrigovaroto-wq"}}]' > "$GH_ISSUES"
+cd "$base/c0"
+git switch -q -c claude/sessao-dono; mkdir -p N8N/lib; echo d > N8N/lib/a.mjs; echo e >> ESTADO.md; git add -A; git commit -qm dono; git push -q origin HEAD 2>/dev/null
+git switch -q main; git switch -q -c velha; echo v > velho.txt; git add -A; GIT_COMMITTER_DATE="$(date -u -d '5 days ago' +%FT%TZ)" git commit -qm velha; git push -q origin HEAD 2>/dev/null
+git switch -q main; git switch -q -c claude/robo-3-2026-12-03; echo z > z.txt; git add -A; git commit -qm robo; git push -q origin HEAD 2>/dev/null
+git switch -q main
+clone o1 "$R2"; cd "$base/o1"
+s="$(cp_ raia2 ocupados)"
+confere "ocupados: arquivo da branch recente do dono" tem "$s" "OCUPADO N8N/lib/a.mjs (claude/sessao-dono)"
+confere "ocupados: ESTADO.md (regime próprio) não conta" bash -c '! printf "%s" "$1" | grep -q "OCUPADO ESTADO.md"' _ "$s"
+confere "ocupados: branch velha sem PR e branch do robô não contam" tem "$s" "OCUPADOS-OK 1"
+jq -n '[{head:{ref:"velha",repo:{full_name:"rodrigovaroto-wq/Oria-Digital"}}},{head:{ref:"de-fork",repo:{full_name:"outro/Oria-Digital"}}}]' > "$GH_PULLS"
+s="$(cp_ raia2 ocupados)"
+confere "ocupados: branch velha COM PR aberto conta" tem "$s" "OCUPADO velho.txt (velha)"
+confere "ocupados: PR de fork não conta" tem "$s" "OCUPADOS-OK 2"
+s="$(GH_FALHA_PULLS=1 bash "$script" raia2 ocupados 2>&1)"; rc=$?; confere "gh falho nos PRs → exit 7, nunca OCUPADOS-OK" bash -c '[ "$1" = 7 ] && ! printf "%s" "$2" | grep -q OCUPADOS-OK' _ "$rc" "$s"
+git fetch -q origin main; mkdir -p N8N/lib; echo r > N8N/lib/a.mjs; echo r > N8N/lib/b.mjs
+s="$(cp_ "$R2" fora)"
+confere "fora: arquivo reservado que a sessão do dono também muda → FORA" tem "$s" "FORA N8N/lib/a.mjs"
+confere "fora: e diz de qual branch" tem "$s" "a sessão do dono em claude/sessao-dono"
+confere "fora: o resto da reserva segue livre" tem "$s" "FORA-OK 1"
+s="$(GH_FALHA_PULLS=1 bash "$script" "$R2" fora 2>&1)"; rc=$?; confere "fora sem ler os PRs → exit 7" test "$rc" = 7
+s="$(cp_ raia2 colisao 50)"
+confere "colisao: reserva em pasta que a sessão do dono muda → COLIDE dono" tem "$s" "COLIDE dono claude/sessao-dono"
+confere "colisao: conta como colisão" tem "$s" "COLISAO-OK 1"
+rm -r N8N
+
+# Relatório da semana.
+export GH_RUNS="$base/runs.json"
+hoje="$(bash "$script" - data)"; ontem="$(bash "$script" - data "$(( $(date +%s) - 86400 ))")"
+agora_iso="$(date -u +%FT%TZ)"; ontem_iso="$(date -u -d '1 day ago' +%FT%TZ)"
+jq -n --arg a "$agora_iso" --arg o "$ontem_iso" '{workflow_runs:[
+  {created_at:$a,status:"completed",conclusion:"success",path:".github/workflows/suites.yml"},
+  {created_at:$o,status:"completed",conclusion:"failure",path:".github/workflows/suites.yml"},
+  {created_at:$o,status:"completed",conclusion:"success",path:".github/workflows/outro.yml"}]}' > "$GH_RUNS"
+cd "$base/c0"
+mc() { GIT_COMMITTER_DATE="$2" git commit -q --allow-empty -m "$1"; }
+mc "Merge pull request #501 from rodrigovaroto-wq/claude/robo-2-2026-12-04" "$agora_iso"
+mc "Merge pull request #502 from rodrigovaroto-wq/claude/robo-ajustes" "$agora_iso"
+mc "Merge pull request #503 from rodrigovaroto-wq/claude/robo-2-2026-11-20" "$(date -u -d '9 days ago' +%FT%TZ)"
+mc "Revert \"Merge pull request #501 from rodrigovaroto-wq/claude/robo-2-2026-12-04\"" "$agora_iso"
+mkdir -p .claude/memory .claude/robo/raias/2; echo m > .claude/memory/licao.md
+printf '%s\n' "# Quadro" "" "## Fila do dono" "" "- [ ] $hoje — aplicar 0305 [raia 2]" > .claude/robo/QUADRO.md
+printf '%s\n' "# Raia 2" "dia sem merge $hoje — CI vermelho" "" "## Calibração" "$hoje 2A · 200 · 2 · n" "2026-01-01 2A · 1 · 0 · n" > .claude/robo/raias/2/QUADRO.md
+git add -A; git commit -qm "quadros e memória"; git push -q origin main 2>/dev/null
+cd "$base/o1"
+s="$(cp_ raia2 relatorio)"
+confere "relatorio: merge do robô da semana" tem "$s" "#501 from rodrigovaroto-wq/claude/robo-2-2026-12-04"
+confere "relatorio: só ele (não o PR humano nem o de 9 dias atrás)" test "$(printf '%s\n' "$s" | grep -c '^MERGE ')" = 1
+confere "relatorio: revert do robô" tem "$s" "REVERTS 1 #501"
+confere "relatorio: CI vermelho de ontem, pelo suites.yml" tem "$s" "CI $ontem failure"
+confere "relatorio: CI de hoje" tem "$s" "CI $hoje success"
+confere "relatorio: meta não atingida (1 merge, 1 dia vermelho)" tem "$s" "META NÃO ATINGIDA — 1 merge(s) do robô"
+confere "relatorio: memória nova para podar" tem "$s" "MEMORIA .claude/memory/licao.md"
+confere "relatorio: Fila do dono" tem "$s" "PENDENTE - [ ] $hoje — aplicar 0305 [raia 2]"
+confere "relatorio: calibração da semana" tem "$s" "CALIBRACAO $hoje 2A"
+confere "relatorio: calibração velha fica de fora" bash -c '! printf "%s" "$1" | grep -q "CALIBRACAO 2026-01-01"' _ "$s"
+confere "relatorio: dia sem merge" tem "$s" "SEM-MERGE dia sem merge $hoje"
+confere "relatorio: sem branch producao, diz que a main é o que está no ar" tem "$s" "PRODUCAO a branch producao ainda não existe"
+confere "relatorio: sinal positivo" tem "$s" "RELATORIO-OK"
+cd "$base/c0"; for k in 1 2 3; do mc "Merge pull request #60$k from rodrigovaroto-wq/claude/robo-2-2026-12-0$k" "$agora_iso"; done
+git push -q origin main 2>/dev/null; git push -q origin "main~5:refs/heads/producao" 2>/dev/null
+jq '.workflow_runs |= map(.conclusion = "success")' "$GH_RUNS" > "$GH_RUNS.2" && mv "$GH_RUNS.2" "$GH_RUNS"
+cd "$base/o1"; s="$(cp_ raia2 relatorio)"
+confere "relatorio: 4 merges e CI verde → meta atingida" tem "$s" "META ATINGIDA — 4 merge(s)"
+confere "relatorio: commits na main fora da producao" tem "$s" "PRODUCAO 5 commit(s)"
+s="$(GH_FALHA=1 bash "$script" raia2 relatorio 2>&1)"; rc=$?; confere "relatorio com gh falho → exit 7, sem RELATORIO-OK" bash -c '[ "$1" = 7 ] && ! printf "%s" "$2" | grep -q RELATORIO-OK' _ "$rc" "$s"
 
 # === placar ========================================================================================
 falhou=0

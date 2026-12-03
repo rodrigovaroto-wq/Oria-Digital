@@ -21,6 +21,8 @@
 #   bash .claude/robo/checkpoint.sh <raia>   pausa       o dono mandou parar? (issue "Robô: PARAR"; 2 reverts em 7 dias pausam sozinho)
 #   bash .claude/robo/checkpoint.sh <raia>   fila        itens de produção pendentes na Fila do dono da main
 #   bash .claude/robo/checkpoint.sh <branch> testes      a branch tirou assert ou pôs skip/only/todo em teste?
+#   bash .claude/robo/checkpoint.sh <raia>   ocupados    arquivos das sessões do dono (PR aberto, branch das últimas 48 h)
+#   bash .claude/robo/checkpoint.sh <raia>   relatorio   os números da semana para a revisão do dono (sexta)
 #
 # POR QUE RAIAS (decisão do dono, 02/12/2026). Três contas trabalham ao mesmo tempo no mesmo plano.
 # Cada raia tem a própria branch e o próprio espelho; a raia vem do NOME da branch, então um
@@ -217,6 +219,47 @@ descartada_a_caminho() {
   done
   A_CAMINHO[$rn]=1
   return 1
+}
+
+# Os arquivos que as SESSÕES DO DONO estão mudando: os de todo PR aberto deste repositório e os de
+# toda branch que não é do robô com commit nas últimas 48 h, cada um contra o merge-base com a main.
+# Uma linha "<caminho>\t<branch>". Por quê (decisão do dono, 03/12/2026): o dono trabalha no mesmo
+# repositório com a mesma conta; a reserva só conhecia branches do robô, e um PR dele aberto (o
+# #319, por exemplo, em FASE_A_FONTES_PUBLICAS.md) podia ser reescrito pelo robô sem ninguém saber.
+# Arquivo de regime próprio (compartilhado, acréscimo, quadros, grafo) não conta. Erro → exit 1:
+# quem chama para (erro não é "ninguém mexendo").
+ocupados_lista() {
+  local prs corte recentes r f
+  git fetch -q origin '+refs/heads/*:refs/remotes/origin/*' || return 1
+  prs="$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == "'"$repo"'") | .head.ref')" || return 1
+  [ "$(printf '%s\n' "$prs" | grep -c .)" -lt 100 ] || { echo "CHECKPOINT AVISO: 100 PRs abertos — a lista pode estar incompleta" >&2; return 1; }
+  corte=$(( $(agora) - 48 * 3600 ))
+  recentes="$(git for-each-ref --format='%(committerdate:unix) %(refname:lstrip=3)' refs/remotes/origin | awk -v c="$corte" '$1 > c { print $2 }')"
+  for r in $(printf '%s\n%s\n' "$prs" "$recentes" | grep . | sort -u); do
+    case "$r" in main|HEAD|producao|claude/robo-*) continue ;; esac
+    git rev-parse -q --verify "refs/remotes/origin/$r" >/dev/null || return 1
+    git -c core.quotePath=false diff --no-renames --name-only "origin/main...refs/remotes/origin/$r" | while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      compartilhado "$f" || acrescimo "$f" && continue
+      case "$f" in .claude/robo/QUADRO.md|.claude/robo/raias/*/QUADRO.md|.claude/conhecimento/grafo.jsonl) continue ;; esac
+      printf '%s\t%s\n' "$f" "$r"
+    done || return 1
+  done
+}
+
+# Os itens pendentes da Fila do dono no QUADRO.md da main, um por linha (modos fila e relatorio).
+fila_itens() {
+  local q
+  git fetch -q origin main || parou "fetch da main falhou" 7
+  q="$(git show origin/main:.claude/robo/QUADRO.md)" || parou "não li o QUADRO.md da main" 7
+  printf '%s\n' "$q" | tr -d '\r' | grep -q '^## Fila do dono' || parou "o QUADRO.md da main não tem a seção '## Fila do dono'" 7
+  printf '%s\n' "$q" | tr -d '\r' | awk '
+    /^## /{ if (it != "") print it; it=""; dentro=($0 ~ /^## Fila do dono/); next }
+    !dentro { next }
+    /^- \[[ xX]\] / { if (it != "") print it; it = ($0 ~ /^- \[ \] /) ? $0 : ""; next }
+    /^[ \t]+[^ \t]/ && it != "" { sub(/^[ \t]+/, " "); it = it $0; next }
+    { if (it != "") print it; it="" }
+    END { if (it != "") print it }' | grep -E '\[(raia [123]|integrador)\]' || true
 }
 
 # Dois caminhos da reserva se sobrepõem se são iguais ou se um é pasta (termina em /) que
@@ -455,6 +498,7 @@ case "$modo" in
                 && git -c core.quotePath=false ls-files --others --exclude-standard; } )" \
       || parou "git diff da branch falhou" 7
     todas="$(reservas_abertas)" || exit 7
+    ocup="$(ocupados_lista)" || parou "não consegui listar os arquivos das sessões do dono (PRs e branches) — sem isso o fora não decide" 7
     # A reserva DESCARTADA da própria raia só cobre arquivo enquanto tem fatia a caminho da main
     # (as fatias dela seguem no PR: "parar e manter"). Livre, ela não cobre nada: um item vivo da
     # raia editava um arquivo dela com FORA-OK 0, enquanto o colisao já o tinha soltado para outra
@@ -484,6 +528,8 @@ case "$modo" in
       [ "$f" = "$quadro" ] && continue
       # A "Fila do dono" mora só no quadro da raia 1, e as raias 2 e 3 escrevem nela.
       [ "$f" = .claude/robo/QUADRO.md ] && continue
+      dono_r="$(printf '%s\n' "$ocup" | while IFS=$'\t' read -r oc orf; do [ -n "$oc" ] && sobrepoe "$f" "$oc" && { echo "$orf"; break; }; done)"
+      [ -n "$dono_r" ] && { echo "FORA $f"; echo "  (a sessão do dono em $dono_r também mexe nele)"; fora=$((fora + 1)); continue; }
       coberto=n
       while IFS= read -r r; do
         [ -n "$r" ] && sobrepoe "$f" "$r" && { coberto=s; break; }
@@ -682,6 +728,15 @@ case "$modo" in
         sobrepoe "$mc" "$oc" && { echo "COLIDE #$on $om — $mc × $oc"; colide="$colide$on "; }
       done <<< "$minhas"
     done <<< "$todas"
+    # Arquivos das sessões do dono (PR aberto, branch recente) também colidem: o dono não reserva.
+    ocup="$(ocupados_lista)" || parou "não consegui listar os arquivos das sessões do dono — erro, não 'livre'" 7
+    while IFS=$'\t' read -r _ _ mc _; do
+      [ "$mc" = "$SEM" ] && [ -n "$ocup" ] && { echo "COLIDE dono — a reserva não tem lista de arquivos"; colide="${colide}dono "; continue; }
+      compartilhado "$mc" || acrescimo "$mc" && continue
+      while IFS=$'\t' read -r oc orf; do
+        [ -n "$oc" ] && sobrepoe "$mc" "$oc" && { echo "COLIDE dono $orf — $mc × $oc"; colide="${colide}dono:$orf "; }
+      done <<< "$ocup"
+    done <<< "$minhas"
     # O placar conta RESERVAS que colidem, não pares de caminho.
     echo "COLISAO-OK $(printf '%s\n' $colide | sort -u | grep -c . || true)"
     ;;
@@ -732,16 +787,7 @@ _Generated by [Claude Code](https://claude.ai/code)_"
     # do dono, 03/12/2026): migration fundida e não aplicada faz o item seguinte ser construído em
     # cima de algo que o banco de produção não tem. Item = linha "- [ ]" e as linhas recuadas
     # seguintes; conta se a marca de raia aparece em alguma delas.
-    git fetch -q origin main || parou "fetch da main falhou" 7
-    q="$(git show origin/main:.claude/robo/QUADRO.md)" || parou "não li o QUADRO.md da main" 7
-    printf '%s\n' "$q" | tr -d '\r' | grep -q '^## Fila do dono' || parou "o QUADRO.md da main não tem a seção '## Fila do dono'" 7
-    itens="$(printf '%s\n' "$q" | tr -d '\r' | awk '
-      /^## /{ if (it != "") print it; it=""; dentro=($0 ~ /^## Fila do dono/); next }
-      !dentro { next }
-      /^- \[[ xX]\] / { if (it != "") print it; it = ($0 ~ /^- \[ \] /) ? $0 : ""; next }
-      /^[ \t]+[^ \t]/ && it != "" { sub(/^[ \t]+/, " "); it = it $0; next }
-      { if (it != "") print it; it="" }
-      END { if (it != "") print it }' | grep -E '\[(raia [123]|integrador)\]' || true)"
+    itens="$(fila_itens)" || exit 7
     printf '%s\n' "$itens" | grep . | sed 's/^/PENDENTE /' || true
     echo "FILA-OK $(printf '%s\n' "$itens" | grep -c . || true)"
     ;;
@@ -772,6 +818,52 @@ _Generated by [Claude Code](https://claude.ai/code)_"
     done < <( { git -c core.quotePath=false diff --no-renames --name-status origin/main...HEAD \
                && git -c core.quotePath=false diff --no-renames --name-status HEAD; } | sort -u )
     echo "TESTES-OK $achados"
+    ;;
+  ocupados)
+    o="$(ocupados_lista)" || parou "não consegui listar os PRs e branches das sessões do dono" 7
+    printf '%s\n' "$o" | grep . | awk -F'\t' '{ printf "OCUPADO %s (%s)\n", $1, $2 }' || true
+    echo "OCUPADOS-OK $(printf '%s\n' "$o" | cut -f1 | grep . | sort -u | grep -c . || true)"
+    ;;
+  relatorio)
+    # Os números da semana (7 dias até agora) para a revisão do dono na sexta às 16:00 (decisão de
+    # 03/12/2026). Determinístico: quem escreve a issue cola estas linhas, sem número próprio.
+    git fetch -q origin main || parou "fetch da main falhou" 7
+    corte=$(( $(agora) - 7 * 86400 )); dia0="$(sp -d "@$corte" +%F)"
+    robo_re='Merge pull request #[0-9]+ from [^ ]+/claude/robo-(([23]|integrador)-)?[0-9]{4}-[0-9]{2}-[0-9]{2}'
+    merges="$(git log origin/main --format='%ct %H %s' | awk -v c="$corte" '$1 > c' | grep -E "^[0-9]+ [0-9a-f]+ $robo_re" || true)"
+    printf '%s\n' "$merges" | grep . | while read -r t h rest; do echo "MERGE $(sp -d "@$t" +%F) ${h:0:7} $rest"; done || true
+    nm=$(printf '%s\n' "$merges" | grep -c . || true)
+    revs="$(git log origin/main --format='%ct %s' | awk -v c="$corte" '$1 > c' | grep -oE "Revert \"$robo_re" | grep -oE '#[0-9]+' | sort -u || true)"
+    nr=$(printf '%s\n' "$revs" | grep -c . || true)
+    echo "REVERTS $nr $(printf '%s' "$revs" | tr '\n' ' ')(2 em 7 dias pausam o robô)"
+    runs="$(gh api "repos/$repo/actions/runs?branch=main&event=push&per_page=100&created=>=$dia0" \
+      --jq '.workflow_runs[] | select(.path == ".github/workflows/suites.yml") | "\(.created_at) \(.status) \(.conclusion)"')" \
+      || parou "gh api dos runs da main falhou" 7
+    vermelhos=0
+    for d in $(seq 6 -1 0); do
+      dia="$(sp -d "@$(( $(agora) - d * 86400 ))" +%F)"
+      ult="$(printf '%s\n' "$runs" | grep . | while read -r c st cl; do [ "$(sp -d "$c" +%F)" = "$dia" ] && echo "$c $st $cl"; done | sort | tail -1)"
+      if [ -z "$ult" ]; then echo "CI $dia sem push na main"
+      else set -- $ult; r="$2 $3"; [ "$2" = completed ] && r="$3"; echo "CI $dia $r"; [ "$3" = failure ] && vermelhos=$((vermelhos + 1)); fi
+    done
+    if [ "$nm" -ge 3 ] && [ "$vermelhos" -eq 0 ]; then m=ATINGIDA; else m="NÃO ATINGIDA"; fi
+    echo "META $m — $nm merge(s) do robô (alvo: 3 por semana) e $vermelhos dia(s) com o CI da main vermelho no último run (alvo: 0)"
+    git log origin/main --since="@$corte" --format= --name-status -- .claude/memory .claude/conhecimento/fichas \
+      | awk 'NF { print $NF }' | sort -u | sed 's/^/MEMORIA /' || true
+    itens="$(fila_itens)" || exit 7
+    printf '%s\n' "$itens" | grep . | sed 's/^/PENDENTE /' || true
+    if [ "$quadro" != - ] && q="$(git show "origin/main:$quadro" 2>/dev/null)"; then
+      printf '%s\n' "$q" | grep -E "^($(for d in $(seq 6 -1 0); do printf '%s|' "$(sp -d "@$(( $(agora) - d * 86400 ))" +%F)"; done)x) " | sed 's/^/CALIBRACAO /' || true
+      printf '%s\n' "$q" | grep -E 'dia sem merge [0-9]{4}' | while read -r l; do
+        dt="$(printf '%s' "$l" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | head -1)"; [ "$dt" \> "$dia0" ] || [ "$dt" = "$dia0" ] && echo "SEM-MERGE $l"
+      done || true
+    else echo "CALIBRACAO (sem quadro da raia na main)"; fi
+    ab="$(issues_abertas 'select(.title | startswith("Robô:")) | select(.title | startswith("Robô: trabalho —") | not) | .title')" || exit 7
+    echo "ABERTAS $(printf '%s\n' "$ab" | grep -c '^Robô: bloqueio' || true) bloqueio(s), $(printf '%s\n' "$ab" | grep -c . || true) issue(s) do robô abertas"
+    if git fetch -q origin producao 2>/dev/null; then
+      echo "PRODUCAO $(git rev-list --count FETCH_HEAD..origin/main) commit(s) na main que ainda não estão na producao"
+    else echo "PRODUCAO a branch producao ainda não existe: a main é o que está no ar"; fi
+    echo "RELATORIO-OK"
     ;;
   *)
     parou "modo desconhecido: $modo" 2
