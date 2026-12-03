@@ -92,8 +92,10 @@ export async function avaliarMerge(gh, { pr, bloqueiosAbertos }) {
   else if (!head.startsWith(rev)) {
     let cmp = null;
     try { cmp = await gh.get(`compare/${rev}...${head}`); } catch (e) { if (e.status !== 404) throw e; }
+    // `files` ausente ou vazio (o GitHub omite em diff grande) não é "só o quadro": recusa.
+    // Com `?? []`, every() de lista vazia dava true (revisor de segurança, 5º ciclo, MÉDIO).
     const soQuadro = cmp && (cmp.status === 'identical' || (cmp.status === 'ahead'
-      && (cmp.files ?? []).every((f) => QUADRO.test(f.filename) && (!f.previous_filename || QUADRO.test(f.previous_filename)))));
+      && Array.isArray(cmp.files) && cmp.files.length > 0 && cmp.files.every((f) => QUADRO.test(f.filename) && (!f.previous_filename || QUADRO.test(f.previous_filename)))));
     if (!soQuadro) r.motivos.push(`o head mudou depois da revisão (revisado ${rev.slice(0, 7)}, head ${head.slice(0, 7)}): precisa de nova revisão`);
   }
   if (base.behind_by > 0) r.motivos.push(`a main andou ${base.behind_by} commit(s) depois deste head: o integrador ou o próximo fechamento atualiza e revisa`);

@@ -140,7 +140,7 @@ test('regra do merge: jobs do suites.yml pelo nome, vereditos por severidade', (
 // ---------- estado ----------
 function rotasBase(extra = {}) {
   return {
-    'GET issues?state=open&per_page=100&page=1': [
+    'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1': [
       { number: 330, user: DONO, title: 'Robô: CVM: DFP inteira? [raia 1]', body: '## Contexto\nx', state: 'open', created_at: '2026-12-03T14:00:00Z' },
       { number: 331, user: DONO, title: 'Robô: trabalho — A3 fonte 5 [raia 1]', body: '## Fatias\n1. a\n2. b', state: 'open' },
       { number: 332, user: DONO, title: 'Robô: trabalho — 1.K1 catálogo [raia 1]', body: '## Fatias\n1. a\n## Descartada\nx', state: 'open' },
@@ -238,7 +238,7 @@ test('quadro compartilhado ilegível entra em erros (a fila do dono não some ca
 });
 
 test('erro do GitHub aparece como erro, nunca como "nada pendente"', async () => {
-  const { gh } = falso(rotasBase({ 'GET issues?state=open&per_page=100&page=1': { status: 502, body: { message: 'Bad Gateway' } } }));
+  const { gh } = falso(rotasBase({ 'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1': { status: 502, body: { message: 'Bad Gateway' } } }));
   const e = await montarEstado(gh, AGORA);
   assert.ok(e.erros.some((x) => /Issues: .*502/.test(x)), 'a falha das issues tem de aparecer em erros');
   assert.ok(e.comandos.erro, 'comandos ilegíveis não podem virar lista vazia');
@@ -291,7 +291,7 @@ function rotasMerge({ head = 'aaaa111', mergeable = true, runs, estado = 'succes
     // A resposta real de compare tem o campo `status`: vai no envelope, senão o falso a lê como código HTTP.
     [`GET compare/main...${head}`]: { status: 200, body: { status: atras ? 'diverged' : 'ahead', behind_by: atras, ahead_by: 1 } },
     ...extra,
-    'GET issues?state=open&per_page=100&page=1': bloqueios,
+    'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1': bloqueios,
     [`GET commits/${head}/check-runs?per_page=100`]: { check_runs: runs ?? [ok('banco'), ok('suites'), ok('SonarCloud Code Analysis')] },
     [`GET commits/${head}/status`]: { state: estado },
     'PUT pulls/50/merge': { merged: true, sha: 'm1' },
@@ -366,7 +366,10 @@ test('merge: só o head revisado (ou ele + só o quadro) e só sem a main ter an
   await assert.rejects(fazerMerge(semLinha.gh, { numero: 50, headVisto: 'aaaa111' }), /Revisado:/);
   const atras = falso(rotasMerge({ atras: 2 }));
   await assert.rejects(fazerMerge(atras.gh, { numero: 50, headVisto: 'aaaa111' }), /main andou 2/);
-  for (const x of [codigoDepois, renomeado, divergiu, shaSumiu, semLinha, atras]) assert.ok(!x.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge');
+  // Revisor de segurança, 5º ciclo (MÉDIO): compare "ahead" sem `files` (diff grande) não é "só o quadro".
+  const semFiles = falso(rotasMerge({ head: 'bbbb222', corpo: corpoR('aaaaaaa1'), extra: { 'GET compare/aaaaaaa1...bbbb222': { status: 200, body: { status: 'ahead', ahead_by: 3, behind_by: 0 } } } }));
+  await assert.rejects(fazerMerge(semFiles.gh, { numero: 50, headVisto: 'bbbb222' }), /head mudou/);
+  for (const x of [codigoDepois, renomeado, divergiu, shaSumiu, semLinha, atras, semFiles]) assert.ok(!x.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge');
   // Os jobs vêm do suites.yml do PRÓPRIO head: um PR que acrescenta um job é julgado por ele.
   assert.ok(quadroDepois.chamadas.some((c) => c.chave === 'GET contents/.github/workflows/suites.yml?ref=bbbb222'));
 });
@@ -411,4 +414,18 @@ test('os nomes do painel são os do checkpoint.sh: espelho, padrão de branch e 
   }
   const um = AGENTES.find((x) => x.raia === '1');
   assert.ok(um.branch.test('claude/robo-2026-12-03') && !um.branch.test('claude/robo-2-2026-12-03') && !um.branch.test('claude/robo-salvo'));
+});
+
+// Revisor de segurança, 5º ciclo (MÉDIO): ~500 issues de estranhos no repo público empurravam o
+// bloqueio do robô para depois da 5ª página, e a lista truncada passava por completa.
+test('lista paginada que bate no teto vira erro, e as issues abertas vêm filtradas pelo dono no GitHub', async () => {
+  const cheia = Array.from({ length: 100 }, (_, i) => ({ number: i + 1, title: 'spam', user: { login: 'estranho' } }));
+  const rotas = rotasMerge();
+  for (let p = 1; p <= 5; p++) rotas[`GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=${p}`] = cheia;
+  const t = falso(rotas);
+  await assert.rejects(fazerMerge(t.gh, { numero: 50, headVisto: 'aaaa111' }), /lista incompleta/);
+  assert.ok(!t.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge com a lista de bloqueios incompleta');
+  const certo = falso(rotasMerge());
+  await fazerMerge(certo.gh, { numero: 50, headVisto: 'aaaa111' });
+  assert.ok(certo.chamadas.some((c) => c.chave.startsWith('GET issues?state=open&creator=rodrigovaroto-wq&')), 'o filtro pelo dono vai na consulta, antes da paginação');
 });

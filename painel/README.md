@@ -120,7 +120,7 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
 node --test 'painel/test/*.test.mjs'
 ```
 
-São 27 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
+São 28 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
 vez reprova testes assim:
 
 | Proteção desligada | Testes reprovados |
@@ -154,3 +154,6 @@ vez reprova testes assim:
 | Renomear código para o quadro não conta como "só o quadro" | 1 |
 | PR atrás da `main` não está pronto | 1 |
 | Jobs do `suites.yml` do head, não da `main` | 2 |
+| Compare sem `files` não conta como "só o quadro" | 1 |
+| Lista paginada no teto vira erro, não lista completa | 1 |
+| Issues abertas filtradas pelo dono na consulta | 3 |

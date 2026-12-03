@@ -46,7 +46,7 @@ export async function fazerMerge(gh, { numero, headVisto }) {
   const agente = agenteDaBranch(pr.head.ref);
   if (!agente) throw new Error('O painel só faz merge de PR de branch de trabalho dos robôs');
   if (headVisto !== pr.head.sha) throw new Error('O PR mudou desde que você abriu a página. Atualize e confira de novo');
-  const abertas = await gh.todas('issues?state=open');
+  const abertas = await gh.todas(`issues?state=open&creator=${DONO}`);
   const bloqueios = abertas.filter((i) => !i.pull_request && i.user?.login === DONO
     && i.title.startsWith('Robô: bloqueio')
     && (i.title.trimEnd().endsWith(agente.marca) || !/\[(raia \d|integrador)\]\s*$/.test(i.title))).length;

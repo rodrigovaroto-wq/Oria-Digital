@@ -98,7 +98,7 @@ export async function montarEstado(gh, agora = Date.now()) {
   const erros = [];
 
   const issues = await seguro(async () => {
-    const abertas = await gh.todas('issues?state=open');
+    const abertas = await gh.todas(`issues?state=open&creator=${DONO}`);
     const fechadas = await gh.get('issues?state=closed&per_page=50&sort=updated');
     // Só issue aberta pelo dono (o robô abre com o login dele). Estranho num repo público não entra.
     return [...abertas, ...fechadas].filter((i) => !i.pull_request && i.user?.login === DONO);

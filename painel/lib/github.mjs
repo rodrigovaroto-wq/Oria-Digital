@@ -57,9 +57,12 @@ export function criarGitHub({ token, fetch: f = globalThis.fetch, base = 'https:
         const sep = c.includes('?') ? '&' : '?';
         const pg = await chamar('GET', repo(`${c}${sep}per_page=100&page=${p}`));
         saida.push(...pg);
-        if (pg.length < 100) break;
+        if (pg.length < 100) return saida;
       }
-      return saida;
+      // Bateu no teto com a última página cheia: a lista está incompleta. Devolver o que veio a
+      // tornaria "completa" em silêncio — no repo público, ~500 issues de estranhos empurravam um
+      // bloqueio do robô para fora e o botão fundia (revisor de segurança, 5º ciclo, MÉDIO).
+      throw new Error(`mais de ${max * 100} itens em ${c.split('?')[0]}: lista incompleta, não dá para afirmar o que falta`);
     },
   };
 }
