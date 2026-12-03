@@ -1,7 +1,7 @@
 // O que o painel sabe sobre as raias. Uma fonte só: os nomes de branch, espelho e quadro são os
 // mesmos de `.claude/robo/checkpoint.sh` (função que escolhe a raia pelo nome da branch) e da ficha
-// `.claude/conhecimento/fichas/robo-em-turnos.md`. Mudou lá, muda aqui — o teste
-// `painel/test/config.test.mjs` lê o checkpoint.sh e reprova se os nomes divergirem.
+// `.claude/conhecimento/fichas/robo-em-turnos.md`. Mudou lá, muda aqui — o último teste de
+// `painel/test/painel.test.mjs` lê o checkpoint.sh e reprova se os nomes divergirem.
 
 export const REPO = 'rodrigovaroto-wq/Oria-Digital';
 export const DONO = 'rodrigovaroto-wq';
@@ -13,19 +13,19 @@ export const AGENTES = [
     id: 'claude', nome: 'Claude', raia: '1', marca: '[raia 1]',
     branch: /^claude\/robo-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo',
     quadro: '.claude/robo/QUADRO.md',
-    agenda: [['Turno A', '07:40'], ['Turno B', '12:50'], ['Fechamento de reserva', '18:40']],
+    agenda: [['Turno A', '07:40'], ['Turno B', '12:50'], ['Rede do fechamento', '18:40']],
   },
   {
     id: 'claudinho', nome: 'Claudinho', raia: '2', marca: '[raia 2]',
     branch: /^claude\/robo-2-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo-2',
     quadro: '.claude/robo/raias/2/QUADRO.md',
-    agenda: [['Turno A', '10:10'], ['Turno B', '15:20'], ['Fechamento de reserva', '20:40']],
+    agenda: [['Turno A', '10:10'], ['Turno B', '15:20'], ['Rede do fechamento', '20:40']],
   },
   {
     id: 'claudao', nome: 'Claudão', raia: '3', marca: '[raia 3]',
     branch: /^claude\/robo-3-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo-3',
     quadro: '.claude/robo/raias/3/QUADRO.md',
-    agenda: [['Turno A', '05:10'], ['Turno B', '10:20'], ['Fechamento de reserva', '16:10']],
+    agenda: [['Turno A', '05:10'], ['Turno B', '10:20'], ['Rede do fechamento', '16:10']],
   },
 ];
 
@@ -34,6 +34,12 @@ export const INTEGRADOR = {
   branch: /^claude\/robo-integrador-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo-integrador',
   agenda: [['Junta os PRs aprovados', '04:30']],
 };
+
+// O que o robô já sabe fazer, do lado dele. Enquanto estiver false, o painel AVISA em vez de
+// fingir que funciona (regra 7): comando gravado que ninguém lê parece comando esperando o turno.
+// Liga junto com o PR que ensina o /turno a ler "Dono: comando" e a gravar "[acao: …]" na foto.
+export const ROBO_LE_COMANDOS = false;
+export const ROBO_GRAVA_ACAO = false;
 
 // Batimento: a foto sai a cada 10 min enquanto o turno roda; menos de 15 min = vivo. É o mesmo
 // limiar que o /turno usa (passo 0.1) para dizer "outra sessão viva".

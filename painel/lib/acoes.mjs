@@ -1,6 +1,6 @@
 // O que o painel escreve no GitHub. Tudo em nome do dono, com o token dele, e só destas três formas.
 
-import { AGENTES, INTEGRADOR } from './config.mjs';
+import { AGENTES, INTEGRADOR, REPO } from './config.mjs';
 
 // Resposta a uma pergunta do robô: comentário na issue. Texto que comece com "[robô]" seria lido
 // como do próprio robô (dono e robô usam o mesmo login; o prefixo é o que os separa) — recusado.
@@ -30,12 +30,18 @@ export async function comandar(gh, { agente, texto }) {
 // Merge pedido pelo dono no painel. Confere AGORA, no head atual: checks todos concluídos com
 // sucesso (ou pulados), status combinado success, mergeable true. Funde com sha = head conferido:
 // se alguém empurrar entre a conferência e o merge, o GitHub recusa com 409.
+// Só PR de branch de trabalho de robô (os padrões de config.mjs), vinda DESTE repositório: o repo é
+// público, e um fork pode abrir PR de uma branch com o mesmo nome (revisor, 03/12/2026).
+const ehBranchDeRobo = (ref) => [...AGENTES, INTEGRADOR].some((a) => a.branch.test(ref));
+
 export async function fazerMerge(gh, { numero, headVisto }) {
   if (!Number.isInteger(numero) || numero <= 0) throw new Error('Número do PR inválido');
+  if (!headVisto) throw new Error('Falta o commit que você conferiu. Atualize a página');
   const pr = await gh.get(`pulls/${numero}`);
   if (pr.state !== 'open') throw new Error(`O PR #${numero} não está aberto`);
-  if (!/^claude\/robo-/.test(pr.head.ref)) throw new Error('O painel só faz merge de PR dos robôs');
-  if (headVisto && headVisto !== pr.head.sha) throw new Error('O PR mudou desde que você abriu a página. Atualize e confira de novo');
+  if (pr.head.repo?.full_name !== REPO) throw new Error('O PR não vem deste repositório');
+  if (!ehBranchDeRobo(pr.head.ref)) throw new Error('O painel só faz merge de PR de branch de trabalho dos robôs');
+  if (headVisto !== pr.head.sha) throw new Error('O PR mudou desde que você abriu a página. Atualize e confira de novo');
   if (pr.mergeable !== true) throw new Error(pr.mergeable === false ? 'O PR tem conflito com a main' : 'O GitHub ainda está calculando se o PR pode entrar. Tente em alguns segundos');
   const runs = await gh.get(`commits/${pr.head.sha}/check-runs?per_page=100`);
   const ruins = runs.check_runs.filter((c) => c.status !== 'completed' || !['success', 'skipped', 'neutral'].includes(c.conclusion));

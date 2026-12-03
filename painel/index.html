@@ -71,7 +71,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .nav a[aria-current="page"]{background:var(--sel);color:var(--fg)}
 .badge{font-size:.72rem;font-weight:600;min-width:20px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--accent);color:var(--accent-ink)}
 .st{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
-.st.ok{background:var(--ok)} .st.stop{background:var(--stop)}
+.st.ok{background:var(--ok)} .st.stop{background:var(--stop)} .st.bad{background:var(--bad)}
 .side-foot{margin-top:auto;padding:0 10px;display:flex;flex-direction:column;gap:6px;font-size:.82rem;color:var(--faint)}
 .side-foot a{color:var(--faint)}
 
@@ -344,15 +344,19 @@ const agentePorId = (id) => estado?.agentes.find((a) => a.id === id);
 
 function chipAgente(a) {
   if (a.vivo === null) return `<span class="chip c-bad">Sem leitura</span>`;
+  if (a.naoRodou) return `<span class="chip c-bad">Não rodou</span>`;
   return a.vivo ? `<span class="chip c-ok">Trabalhando</span>` : `<span class="chip c-stop">Parado</span>`;
 }
 function chipAcao(a) {
+  if (a.vivo === null) return `<span class="chip c-bad">Batimento ilegível</span>`;
+  if (a.naoRodou) return `<span class="chip c-bad">${esc(a.naoRodou.nome)} das ${esc(a.naoRodou.hora)} não começou</span>`;
   if (!a.vivo) {
     const prox = proximaExecucao(a);
     return `<span class="chip c-stop">${prox ? `Volta às ${prox.hora}` : "Sem turno hoje"}</span>`;
   }
   const x = ACOES[a.acao];
-  return x ? `<span class="chip ${x[1]}">${x[0]}</span>` : `<span class="chip c-stop">Ação não informada</span>`;
+  if (x) return `<span class="chip ${x[1]}">${x[0]}</span>`;
+  return `<span class="chip c-stop">${estado.roboGravaAcao ? "Ação não informada" : "Ação: o robô ainda não informa"}</span>`;
 }
 function horaSP(d = new Date()) {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
@@ -371,6 +375,7 @@ function trabalho(a) {
     <span class="desc">${prox ? `Fatia ${prox.k} de ${f.length}: ${esc(prox.texto)}` : f.length ? `Todas as ${f.length} fatias feitas` : ""}${f.length ? ` · ${feitas}/${f.length} feitas` : ""}</span></div>`;
 }
 
+const topoErros = () => estado.erros.map(erroBox).join("");
 function paginaGeral() {
   const ags = estado.agentes.filter((a) => a.id !== "integrador");
   const pend = estado.pendencias.slice(0, 5);
@@ -378,7 +383,7 @@ function paginaGeral() {
   return `<section class="page">
     <div class="page-h"><h1>Visão geral</h1><div class="row"><span class="upd">Atualiza sozinho a cada minuto</span>
       <div class="theme" role="group" aria-label="Tema"><button type="button" data-tema="light">Claro</button><button type="button" data-tema="dark">Escuro</button></div></div></div>
-    ${estado.erros.map(erroBox).join("")}
+    ${topoErros()}
     <div class="cols3">${ags.map((a) => `<a class="block agent" href="#${a.id}">
       <div class="agent-h"><h3>${esc(a.nome)}</h3>${chipAgente(a)}</div>
       <div class="agent-chips">${chipAcao(a)}${a.alerta ? `<span class="chip c-bad">Alerta</span>` : ""}</div>
@@ -401,8 +406,8 @@ function cronograma() {
   const linhas = estado.agentes.map((a, i) => {
     const y = 25 + i * 30;
     const barras = (a.agenda ?? []).map(([nome, hora]) => {
-      const dur = /Turno/.test(nome) ? 5 : /reserva/.test(nome) ? 2.9 : 0.5;
-      return `<rect x="${x(hora).toFixed(1)}" y="${y}" width="${(dur * 33).toFixed(1)}" height="14" rx="3" ${/reserva/.test(nome) ? 'opacity=".45"' : ""}><title>${esc(nome)} ${hora}</title></rect>`;
+      const dur = /Turno/.test(nome) ? 5 : /Rede/.test(nome) ? 2.9 : 0.5;
+      return `<rect x="${x(hora).toFixed(1)}" y="${y}" width="${(dur * 33).toFixed(1)}" height="14" rx="3" ${/Rede/.test(nome) ? 'opacity=".45"' : ""}><title>${esc(nome)} ${hora}</title></rect>`;
     }).join("");
     return `<text x="0" y="${y + 10}" font-size="11" fill="var(--muted)">${esc(a.nome)}</text><g fill="var(--accent)">${barras}</g>`;
   }).join("");
@@ -411,7 +416,7 @@ function cronograma() {
   const grade = [4, 8, 12, 16, 20, 24].map((h) => { const gx = 80 + (h - 4) * 33; return `<line x1="${gx}" y1="16" x2="${gx}" y2="${alt - 6}" stroke="var(--glass-line)"/><text x="${gx}" y="${alt + 10}" font-size="10" fill="var(--faint)" text-anchor="middle">${String(h).padStart(2, "0")}h</text>`; }).join("");
   const agora = ax >= 80 && ax <= 740 ? `<line x1="${ax}" y1="16" x2="${ax}" y2="${alt - 6}" stroke="var(--bad)" stroke-width="2"/><text x="${Math.min(ax + 4, 690)}" y="12" font-size="10" fill="var(--bad)">agora ${ag}</text>` : "";
   return `<div class="tl"><svg viewBox="0 0 760 ${alt + 16}" role="img" aria-label="Janelas de trabalho de cada agente">${grade}${linhas}${agora}</svg></div>
-    <p class="faint small">Barras cheias: turnos de trabalho. Barras claras: fechamento de reserva.</p>`;
+    <p class="faint small">Barras cheias: turnos de trabalho. Barras claras: rede do fechamento, que só age se o fechamento do dia não terminou.</p>`;
 }
 
 function paginaPendencias() {
@@ -422,24 +427,26 @@ function paginaPendencias() {
     const conversa = Array.isArray(p.conversa) ? p.conversa.map((c) => `<div class="msg2 ${c.quem === "dono" ? "dono" : ""}"><span class="s">${c.quem === "dono" ? "Você" : esc(p.agente)}, ${quando(c.quando)}</span>${md(c.texto.replace(/^\[robô\]\s*/, ""))}</div>`).join("") : p.conversa?.erro ? erroBox(p.conversa.erro) : "";
     let corpo = "";
     if (p.tipo === "aprovar") corpo = `<a class="btn primary" href="#${p.agenteId}">Ver e fazer merge</a>`;
-    else if (p.tipo === "producao") corpo = `<p class="muted">Item da fila do dono no quadro compartilhado. Quando fizer, marque [x] no quadro.</p>`;
+    else if (p.tipo === "producao") corpo = `<p class="muted">Algo que só você faz. Vem da fila do dono no quadro compartilhado ou da seção "à mão" do PR.</p>`;
+    else if (!p.numero) corpo = `<div class="q-body">${md(p.corpo)}</div>`;
     else corpo = `<div class="q-body">${md(p.corpo)}</div>${conversa ? `<div><h4>Conversa</h4><div class="thread">${conversa}</div></div>` : ""}
       <div><h4>Sua resposta</h4><textarea id="t-${id}" placeholder="Livre: uma letra, uma combinação, um comentário ou outra alternativa."></textarea>
       <div class="row" style="margin-top:8px"><button class="btn primary" data-responder="${p.numero}" data-campo="t-${id}">Responder</button></div></div>`;
     return `<div class="q"><button class="q-h" aria-expanded="${aberto}" data-abre="${id}"><span class="chip ${TIPOS[p.tipo][1]}">${TIPOS[p.tipo][0]}</span><span class="grow"><b>${esc(p.titulo)}</b><span class="faint small" style="display:block">${esc(p.agente)}${p.quando ? `, ${quando(p.quando)}` : ""}${p.aguardando === false ? ". Você já respondeu; o robô lê no próximo turno." : ""}</span></span></button>
       <div class="q-b" ${aberto ? "" : "hidden"}>${corpo}</div></div>`;
   }).join("");
-  return `<section class="page"><div class="page-h"><h1>Pendências</h1></div>${estado.erros.map(erroBox).join("")}
+  return `<section class="page"><div class="page-h"><h1>Pendências</h1></div>${topoErros()}
     <div class="block">${itens || `<p class="empty">Nada esperando você.</p>`}</div></section>`;
 }
 
 function paginaComandos() {
   const opcoes = estado.agentes.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join("");
-  const lista = estado.comandos.map((c) => {
+  const lista = estado.comandos.erro ? erroBox(estado.comandos.erro) : estado.comandos.map((c) => {
     const [rot, cor] = c.estado === "concluido" ? ["Concluído", "c-ok"] : c.estado === "entendido" ? ["Entendido", "c-acc"] : ["Aguardando", "c-work"];
     return `<div class="r"><span class="chip ${cor}">${rot}</span><div class="grow"><div class="t">${esc(c.texto)}</div><div class="s">${esc(c.agente)}, ${quando(c.quando)}${c.resposta ? `. ${esc(c.resposta)}` : ""}</div>${c.erro ? erroBox(c.erro) : ""}</div></div>`;
   }).join("");
-  return `<section class="page"><div class="page-h"><h1>Comandos</h1></div>
+  const aviso = estado.roboLeComandos ? "" : `<div class="errbox">Os robôs ainda não leem comandos. O comando fica gravado e passa a ser lido quando a atualização dos robôs entrar. Até lá, use as respostas às perguntas.</div>`;
+  return `<section class="page"><div class="page-h"><h1>Comandos</h1></div>${topoErros()}${aviso}
     <div class="cols2e"><div class="block"><div class="bt"><h2>Novo comando</h2></div>
       <div class="row"><label class="muted small" for="cpara">Para</label><select id="cpara">${opcoes}</select></div>
       <textarea id="ctexto" placeholder="Ex.: Depois da tarefa atual, priorize a fonte 6 (IBGE regional)."></textarea>
@@ -469,7 +476,8 @@ function paginaAgente(a) {
   const commits = Array.isArray(a.commits) ? a.commits.map((c) => `<div class="r"><div class="grow"><div class="t">${esc(c.msg)}</div><div class="s mono">${esc(c.sha)}</div></div><span class="faint small">${c.min < 60 ? `${c.min} min` : `${Math.round(c.min / 60)} h`}</span></div>`).join("") : erroBox(a.commits.erro);
   const prox = proximaExecucao(a);
   return `<section class="page"><div class="page-h"><h1>${esc(a.nome)}</h1>${chipAgente(a)}</div>
-    ${a.erroBatimento ? erroBox(a.erroBatimento) : ""}
+    ${topoErros()}${a.erroBatimento ? erroBox(a.erroBatimento) : ""}${a.semLeitura?.length ? erroBox(`sem leitura de ${a.semLeitura.join(", ")}; o que aparece abaixo pode estar incompleto`) : ""}
+    ${a.naoRodou ? `<div class="errbox">O ${esc(a.naoRodou.nome.toLowerCase())} das ${esc(a.naoRodou.hora)} devia estar rodando e não há foto nova. O turno não começou ou parou no início. Confira a tarefa agendada desta conta.</div>` : ""}
     <div class="now-grid">
       <div class="block kv"><h3>Agora</h3>${chipAcao(a)}<span class="v">${esc(a.reserva?.item ?? "Sem tarefa")}</span></div>
       <div class="block kv"><h3>Última foto</h3><span class="v">${a.batimento == null ? "Nenhuma ainda" : a.batimento < 60 ? `há ${a.batimento} min` : `há ${Math.round(a.batimento / 60)} h`}</span><span class="muted small">${a.branch ? `Branch ${esc(a.branch)}` : "Sem branch de trabalho"}</span></div>
@@ -484,7 +492,7 @@ function paginaAgente(a) {
 function paginaPlano() {
   const p = estado.plano;
   if (p.erro) return `<section class="page"><div class="page-h"><h1>Plano de execução</h1></div>${erroBox(p.erro)}</section>`;
-  const est = { feito: ["Feito", "c-ok"], andamento: ["Em andamento", "c-work"], afazer: ["A fazer", "c-stop"] };
+  const est = { feito: ["Feito", "c-ok"], andamento: ["Em andamento", "c-work"], parcial: ["Parcial", "c-next"], afazer: ["A fazer", "c-stop"] };
   const fases = p.filter((f) => f.total).map((f) => {
     const vis = f.itens.filter((i) => i.estado !== "afazer");
     const prox = f.itens.filter((i) => i.estado === "afazer").slice(0, Math.max(0, 6 - vis.length));
@@ -496,8 +504,8 @@ function paginaPlano() {
       <div class="steps">${[...vis, ...prox].map(card).join("")}</div>
       ${resto > 0 ? `<details><summary>Mais ${resto} itens desta fase</summary><div class="steps" style="margin-top:10px">${f.itens.filter((i) => i.estado === "afazer").slice(prox.length).map(card).join("")}</div></details>` : ""}</article>`;
   }).join("");
-  return `<section class="page"><div class="page-h"><h1>Plano de execução</h1>
-    <div class="keys"><span><i class="sw" style="background:var(--ok)"></i>feito</span><span><i class="sw" style="background:var(--work)"></i>em andamento</span><span><i class="sw" style="background:var(--sel)"></i>a fazer</span></div></div>
+  return `<section class="page">${topoErros()}<div class="page-h"><h1>Plano de execução</h1>
+    <div class="keys"><span><i class="sw" style="background:var(--ok)"></i>feito</span><span><i class="sw" style="background:var(--work)"></i>em andamento</span><span><i class="sw" style="background:var(--next)"></i>parcial</span><span><i class="sw" style="background:var(--sel)"></i>a fazer</span></div></div>
     <div class="road">${fases}</div></section>`;
 }
 
@@ -517,7 +525,7 @@ function desenhar() {
 function lateral() {
   const n = estado.pendencias.filter((p) => p.aguardando !== false).length;
   const b = $("#nPend"); b.textContent = n; b.hidden = !n;
-  for (const a of estado.agentes) { const s = document.querySelector(`[data-st="${a.id}"]`); if (s) s.className = `st ${a.vivo ? "ok" : "stop"}`; }
+  for (const a of estado.agentes) { const s = document.querySelector(`[data-st="${a.id}"]`); if (s) s.className = `st ${a.vivo === null || a.naoRodou ? "bad" : a.vivo ? "ok" : "stop"}`; }
   $("#mergeAuto").textContent = estado.mergeAutomatico == null ? "Merge automático: sem leitura" : `Merge automático ${estado.mergeAutomatico ? "ligado" : "desligado"}`;
   $("#upd").textContent = `Atualizado às ${horaSP(new Date(estado.agora))}`;
 }

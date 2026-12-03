@@ -23,21 +23,35 @@ separado do portal do cliente.
 | Claudão | 3 | `claude/robo-3-AAAA-MM-DD` | `claude/robo-salvo-3` | `.claude/robo/raias/3/QUADRO.md` |
 
 - **Vivo:** a foto mais recente do espelho tem menos de 15 min, o mesmo limiar do `/turno`.
-- **O que está fazendo:** o robô grava `[acao: criando|revisando|corrigindo|registrando]` no assunto
-  da foto. Foto sem essa marca mostra "Ação não informada", sem palpite.
-- **Tarefa e sequência:** a reserva aberta `Robô: trabalho — <item> [raia N]` e as fatias dela.
-  Uma fatia está feita quando existe commit com a linha exata `Reserva: #N fatia K`.
-- **Plano:** a coluna "Situação" de cada item de `PLANO_DE_EXECUCAO.md` (FEITO conta como feito),
-  mais as etapas A1… de `FASE_A_FONTES_PUBLICAS.md`. Item com reserva aberta conta como em
-  andamento.
+- **Não rodou:** se a janela de um turno abriu há mais de 15 min e não há foto nova, o agente
+  aparece em vermelho, com uma pendência de alerta. É o caso de uma tarefa agendada que parou no
+  início, e ele não pode parecer um intervalo normal entre turnos.
+- **O que está fazendo:** a linha `[acao: criando|revisando|corrigindo|registrando]` no **corpo** da
+  foto. Não vai no assunto, porque o `restaurar` casa o assunto. **Ainda não implementado no
+  robô.** Enquanto `ROBO_GRAVA_ACAO` for `false` em `lib/config.mjs`, o painel diz "o robô ainda
+  não informa", sem palpite.
+- **Tarefa e sequência:** a reserva em curso `Robô: trabalho — <item> [raia N]` e as fatias dela.
+  - A reserva com `## Concluída` ou `## Descartada` no corpo não conta como em curso.
+  - Uma fatia está feita quando existe commit com a linha exata `Reserva: #N fatia K`, sem um
+    commit "This reverts commit <sha>" que o desfaça. A busca lê até 500 commits da branch.
+  - Teto conhecido: o revert do *merge* do PR, que o `checkpoint.sh` cobre, não é detectado aqui.
+- **Autor:** o repositório é público. Só conta issue e comentário do login do dono. Dentro dele,
+  `[robô]` marca a fala do robô; o repasse `[robô] resposta do dono, literal:` conta como sua.
+- **Plano:**
+  - Fases 0 a 4: a coluna "Situação" de cada item de `PLANO_DE_EXECUCAO.md`; FEITO conta como
+    feito.
+  - Fase A: as etapas A1… de `FASE_A_FONTES_PUBLICAS.md`. Vale a última linha de cada etapa na
+    seção Andamento. Alguma linha FEITO, mas a última não, vira "parcial", que não conta no
+    percentual.
+  - Item com reserva em curso conta como em andamento.
 
 ## O que ele escreve, sempre em nome do dono
 
 | Ação | O que vai para o GitHub |
 |---|---|
 | Responder uma pergunta | Comentário na issue `Robô:`. Texto começando com `[robô]` é recusado, porque o robô o leria como dele |
-| Mandar um comando | Issue `Dono: comando — <resumo> [raia N]`, com o texto no corpo |
-| Fazer merge | Confere na hora os checks, o status e o `mergeable`, e funde com `sha` igual ao head conferido. Pede a senha de novo |
+| Mandar um comando | Issue `Dono: comando — <resumo> [raia N]`, com o texto no corpo. **O robô ainda não lê comandos.** Enquanto `ROBO_LE_COMANDOS` for `false`, a página avisa isso |
+| Fazer merge | Aceita só PR deste repositório, de branch de trabalho de robô, com o head que a tela mostrou. Confere na hora os checks, o status e o `mergeable`, e funde com `sha` igual ao head conferido. Pede a senha de novo |
 
 ## Configuração na Vercel (projeto `oria-painel`, Root Directory `painel`)
 
@@ -46,9 +60,17 @@ separado do portal do cliente.
 | `PAINEL_SENHA` | A senha de entrada. Recomendado: 8 caracteres ou mais |
 | `GITHUB_TOKEN` | Token *fine-grained* só deste repositório, com as permissões da tabela abaixo |
 
-Permissões do token: **Contents** leitura e escrita (o merge precisa), **Issues** leitura e
-escrita, **Pull requests** leitura e escrita, **Commit statuses** leitura, **Actions** leitura,
-**Metadata** leitura.
+Permissões do token:
+
+| Permissão | Acesso | Por quê |
+|---|---|---|
+| Contents | leitura e escrita | o merge precisa |
+| Issues | leitura e escrita | |
+| Pull requests | leitura e escrita | |
+| Commit statuses | leitura | |
+| Actions | leitura | |
+| Metadata | leitura | |
+| Checks | leitura | se o token oferecer; hoje os checks se leem porque o repositório é público. Se ele virar privado sem essa permissão, todo merge falha com 403 |
 
 O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste projeto.
 
@@ -66,8 +88,8 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
 node --test 'painel/test/*.test.mjs'
 ```
 
-Usam um GitHub falso, sem rede. Medido em 03/12/2026: desligar uma proteção por vez reprova testes
-assim:
+São 21 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026: desligar uma proteção por
+vez reprova testes assim:
 
 | Proteção desligada | Testes reprovados |
 |---|---|
@@ -75,3 +97,14 @@ assim:
 | "Erro não vira vazio" | 3 |
 | Fatia pela linha exata | 1 |
 | `sha` no merge | 1 |
+| PR de fork recusado | 1 |
+| Merge exige o head conferido | 1 |
+| Issue de estranho fora | 1 |
+| Comentário de estranho fora | 2 |
+| "Não rodou" na janela de turno | 1 |
+| Rede fora do "não rodou" | 1 |
+| Quadro ilegível em `erros` | 1 |
+| Fatia revertida | 1 |
+| Reserva descartada | 1 |
+| Fase A pela última linha | 1 |
+| FEITO em negrito (0.13) | 1 |

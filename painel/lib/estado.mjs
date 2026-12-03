@@ -1,8 +1,13 @@
 // Monta, numa chamada, tudo o que o painel mostra. Cada seção falha sozinha: se uma leitura do
-// GitHub cair, a seção traz `erro` com a mensagem e o resto da página continua. Erro NUNCA vira
-// lista vazia (regra 7 do projeto: "não consegui ler" e "não há nada" têm de parecer diferentes).
+// GitHub cair, a seção traz `erro` e o resto da página continua. Erro NUNCA vira lista vazia
+// (regra 7 do projeto: "não consegui ler" e "não há nada" têm de parecer diferentes).
+//
+// O repositório é PÚBLICO (conferido em 03/12/2026): qualquer pessoa abre issue e comenta. Por
+// isso só conta o que o login do dono escreveu — o /turno filtra igual. Dono e robô usam o mesmo
+// login; o prefixo "[robô]" separa os dois (o repasse literal "[robô] resposta do dono, literal:"
+// é fala do dono, como no /turno).
 
-import { AGENTES, INTEGRADOR, VIVO_MIN, PLANO, FASE_A, DONO } from './config.mjs';
+import { AGENTES, INTEGRADOR, VIVO_MIN, PLANO, FASE_A, DONO, ROBO_LE_COMANDOS, ROBO_GRAVA_ACAO } from './config.mjs';
 import { itensDoPlano, itensFaseA, montarFases } from './plano.mjs';
 
 const minutosDesde = (iso, agora) => Math.max(0, Math.round((agora - Date.parse(iso)) / 60000));
@@ -11,16 +16,34 @@ async function seguro(fn) {
   try { return await fn(); } catch (e) { return { erro: e.message, status: e.status ?? null }; }
 }
 
-// Ação atual: o robô a grava no assunto da foto ("… [acao: revisando]"). Foto sem a marca (versão
-// antiga do checkpoint) → null, e o painel mostra "sem informação", não um palpite.
-export function acaoDaFoto(assunto) {
-  const m = /\[acao: (criando|revisando|corrigindo|registrando)\]/.exec(assunto ?? '');
+// Ação atual: o robô grava "[acao: …]" no CORPO da foto (linha própria), nunca no assunto — o
+// modo `restaurar` do checkpoint.sh casa o assunto terminando em " de <branch>". Foto sem a marca
+// → null, e o painel diz "ação não informada", sem palpite.
+export function acaoDaFoto(mensagem) {
+  const m = /^\[acao: (criando|revisando|corrigindo|registrando)\]\s*$/m.exec(mensagem ?? '');
   return m ? m[1] : null;
 }
 
+// Quem falou: só o login do dono conta; dentro dele, "[robô]" é o robô, exceto o repasse literal.
+export function quemFalou(login, corpo) {
+  if (login !== DONO) return null;
+  if (corpo.startsWith('[robô] resposta do dono, literal:')) return 'dono';
+  return corpo.startsWith('[robô]') ? 'robo' : 'dono';
+}
+
+// Commits revertidos: "This reverts commit <sha>" em qualquer commit lido. O checkpoint.sh também
+// trata o revert do MERGE do PR (botão Revert do GitHub); aqui esse caso não é coberto — teto
+// conhecido, raro (exige reverter um PR já integrado) e o merge revertido sai da branch da raia.
+export function shasRevertidos(commits) {
+  const s = new Set();
+  for (const c of commits) for (const m of c.commit.message.matchAll(/This reverts commit ([0-9a-f]{7,40})/g)) s.add(m[1]);
+  return s;
+}
+
 // Fatias da reserva: a seção "## Fatias" do corpo, numerada. Feita = há commit com a linha exata
-// "Reserva: #N fatia K" (a mesma regra do modo `fatias` do checkpoint.sh).
-export function fatiasDaReserva(corpo, numero, mensagens) {
+// "Reserva: #N fatia K" que nenhum outro commit reverteu (a regra do modo `fatias` do checkpoint.sh).
+export function fatiasDaReserva(corpo, numero, commits) {
+  const revertidos = shasRevertidos(commits);
   const linhas = [];
   let dentro = false;
   for (const l of (corpo ?? '').replace(/\r/g, '').split('\n')) {
@@ -28,10 +51,19 @@ export function fatiasDaReserva(corpo, numero, mensagens) {
     const m = dentro && /^(\d+)\.\s+(.*)$/.exec(l);
     if (m) linhas.push({ k: Number(m[1]), texto: m[2].trim() });
   }
+  const valida = (c) => ![...revertidos].some((r) => c.sha.startsWith(r) || r.startsWith(c.sha));
   return linhas.map((f) => ({
     ...f,
-    feita: mensagens.some((msg) => msg.split('\n').some((x) => x.trim() === `Reserva: #${numero} fatia ${f.k}`)),
+    feita: commits.some((c) => valida(c) && c.commit.message.split('\n').some((x) => x.trim() === `Reserva: #${numero} fatia ${f.k}`)),
   }));
+}
+
+// Estado da reserva pelo corpo: o fechamento acrescenta "## Concluída" ou "## Descartada" (mesma
+// leitura de `reservas_abertas` no checkpoint.sh). Só "em curso" conta como trabalho em andamento.
+export function estadoDaReserva(corpo) {
+  if (/^## Descartada/m.test(corpo ?? '')) return 'descartada';
+  if (/^## Conclu[ií]da/m.test(corpo ?? '')) return 'concluida';
+  return 'em-curso';
 }
 
 const tipoDaIssue = (t) =>
@@ -44,20 +76,37 @@ const tipoDaIssue = (t) =>
 
 const marcaDoTitulo = (t) => /\[(raia \d|integrador)\]\s*$/.exec(t)?.[0] ?? null;
 
+// Hora de São Paulo (UTC−3, sem horário de verão desde 2019) → instante UTC de hoje.
+export function instanteSP(hhmm, agora) {
+  const [h, m] = hhmm.split(':').map(Number);
+  const sp = new Date(agora - 3 * 3600e3);
+  return Date.UTC(sp.getUTCFullYear(), sp.getUTCMonth(), sp.getUTCDate(), h + 3, m);
+}
+
+// Janela em que o agente devia estar vivo agora (turno: 5 h; rede: até 2h55; integrador: 35 min).
+export function janelaAtual(agenda, agora) {
+  for (const [nome, hora] of agenda ?? []) {
+    const ini = instanteSP(hora, agora);
+    const dur = /^Turno/.test(nome) ? 300 : /Rede/.test(nome) ? 175 : 35;
+    if (agora >= ini && agora < ini + dur * 60e3) return { nome, hora, ini };
+  }
+  return null;
+}
+
 export async function montarEstado(gh, agora = Date.now()) {
   const erros = [];
 
-  // Issues abertas e as fechadas recentes (para "respondidas" e comandos concluídos).
   const issues = await seguro(async () => {
     const abertas = await gh.todas('issues?state=open');
     const fechadas = await gh.get('issues?state=closed&per_page=50&sort=updated');
-    return [...abertas, ...fechadas].filter((i) => !i.pull_request);
+    // Só issue aberta pelo dono (o robô abre com o login dele). Estranho num repo público não entra.
+    return [...abertas, ...fechadas].filter((i) => !i.pull_request && i.user?.login === DONO);
   });
   if (issues.erro) erros.push(`Issues: ${issues.erro}`);
-  const lista = issues.erro ? [] : issues;
+  const lista = issues.erro ? null : issues;
 
-  const reservas = lista.filter((i) => i.state === 'open' && tipoDaIssue(i.title) === 'reserva')
-    .map((i) => ({ numero: i.number, titulo: i.title, marca: marcaDoTitulo(i.title), corpo: i.body }));
+  const reservas = (lista ?? []).filter((i) => i.state === 'open' && tipoDaIssue(i.title) === 'reserva')
+    .map((i) => ({ numero: i.number, titulo: i.title, marca: marcaDoTitulo(i.title), corpo: i.body, estado: estadoDaReserva(i.body) }));
 
   const prs = await seguro(() => gh.todas('pulls?state=open'));
   if (prs.erro) erros.push(`PRs: ${prs.erro}`);
@@ -69,51 +118,60 @@ export async function montarEstado(gh, agora = Date.now()) {
   if (branches.erro) erros.push(`Branches: ${branches.erro}`);
 
   const quadroMain = await seguro(() => gh.arquivo('.claude/robo/QUADRO.md'));
-  const mergeAutomatico = typeof quadroMain === 'string'
-    ? /^Merge automático: LIGADO$/m.test(quadroMain) : null;
-  const filaDono = typeof quadroMain === 'string' ? filaDoDono(quadroMain) : quadroMain;
+  let mergeAutomatico = null, filaDono = null;
+  if (typeof quadroMain === 'string') {
+    mergeAutomatico = /^Merge automático: LIGADO$/m.test(quadroMain);
+    filaDono = filaDoDono(quadroMain);
+  } else {
+    erros.push(`Quadro compartilhado: ${quadroMain?.erro ?? 'arquivo .claude/robo/QUADRO.md não encontrado na main'}`);
+  }
 
+  const fontes = { issues: !issues.erro, prs: !prs.erro, branches: !branches.erro };
   const agentes = [];
   for (const a of [...AGENTES, INTEGRADOR]) {
-    agentes.push(await montarAgente(gh, a, { reservas, prs, branches, agora }));
+    agentes.push(await montarAgente(gh, a, { reservas, prs, branches, agora, fontes }));
   }
 
   const comentariosDe = async (n) => seguro(() => gh.get(`issues/${n}/comments?per_page=100`));
   const nomeDaMarca = (m) => [...AGENTES, INTEGRADOR].find((a) => a.marca === m)?.nome ?? 'sem agente';
 
   const pendencias = [];
-  for (const i of lista.filter((x) => x.state === 'open' && ['pergunta', 'bloqueio', 'alerta'].includes(tipoDaIssue(x.title)))) {
+  for (const i of (lista ?? []).filter((x) => x.state === 'open' && ['pergunta', 'bloqueio', 'alerta'].includes(tipoDaIssue(x.title)))) {
     const coms = await comentariosDe(i.number);
-    const conversa = coms.erro ? { erro: coms.erro } : coms.map((c) => ({
-      quem: c.user?.login === DONO && !c.body.startsWith('[robô]') ? 'dono' : 'robo',
-      quando: c.created_at, texto: c.body,
-    }));
+    const conversa = coms.erro ? { erro: coms.erro } : coms
+      .map((c) => ({ quem: quemFalou(c.user?.login, c.body), quando: c.created_at, texto: c.body }))
+      .filter((c) => c.quem);
     const ultima = Array.isArray(conversa) ? conversa.at(-1) : null;
     pendencias.push({
-      tipo: tipoDaIssue(i.title), numero: i.number, titulo: i.title.replace(/^Robô:\s*/, '').replace(/\s*\[(raia \d|integrador)\]\s*$/, ''),
+      tipo: tipoDaIssue(i.title), numero: i.number,
+      titulo: i.title.replace(/^Robô:\s*/, '').replace(/\s*\[(raia \d|integrador)\]\s*$/, ''),
       agente: nomeDaMarca(marcaDoTitulo(i.title)), quando: i.created_at, corpo: i.body,
-      conversa, aguardando: !ultima || ultima.quem === 'robo',
+      conversa, aguardando: Array.isArray(conversa) ? (!ultima || ultima.quem === 'robo') : null,
     });
   }
-  // PRs dos robôs prontos para o dono (merge automático desligado, ou caixa que só ele resolve).
+  // Turno que devia estar rodando e não rodou: alerta, não "parado".
   for (const a of agentes) {
-    if (a.pr && a.pr.pronto && mergeAutomatico === false) {
+    if (a.naoRodou) pendencias.push({ tipo: 'alerta', titulo: `${a.nome} não rodou o ${a.naoRodou.nome.toLowerCase()} das ${a.naoRodou.hora}`, agente: a.nome, quando: new Date(a.naoRodou.ini).toISOString(), corpo: 'A janela do turno abriu e não há foto nova no espelho. O turno não começou ou parou no início. Confira a tarefa agendada desta conta.', conversa: [], aguardando: true });
+  }
+  for (const a of agentes) {
+    if (!a.pr) continue;
+    // PR verde que só o dono funde: merge automático desligado.
+    if (a.pr.pronto && mergeAutomatico === false) {
       pendencias.push({ tipo: 'aprovar', numero: a.pr.numero, titulo: a.pr.titulo, agente: a.nome, quando: a.pr.atualizado, agenteId: a.id });
     }
+    // O que o PR diz que o dono faz à mão aparece sempre, ligado ou desligado.
+    for (const x of a.pr.aComMao ?? []) pendencias.push({ tipo: 'producao', titulo: x, agente: `${a.nome}, PR #${a.pr.numero}` });
   }
-  if (Array.isArray(filaDono)) {
-    for (const f of filaDono) pendencias.push({ tipo: 'producao', titulo: f, agente: 'você faz à mão' });
-  }
+  for (const f of filaDono ?? []) pendencias.push({ tipo: 'producao', titulo: f, agente: 'você faz à mão' });
 
   const comandos = [];
-  for (const i of lista.filter((x) => tipoDaIssue(x.title) === 'comando')) {
+  for (const i of (lista ?? []).filter((x) => tipoDaIssue(x.title) === 'comando')) {
     const coms = await comentariosDe(i.number);
-    const doRobo = coms.erro ? [] : coms.filter((c) => c.body.startsWith('[robô]'));
-    const ultimaRobo = doRobo.at(-1)?.body ?? null;
+    const doRobo = coms.erro ? [] : coms.filter((c) => quemFalou(c.user?.login, c.body) === 'robo');
     comandos.push({
       numero: i.number, agente: nomeDaMarca(marcaDoTitulo(i.title)), texto: i.body, quando: i.created_at,
       estado: i.state === 'closed' ? 'concluido' : doRobo.some((c) => c.body.startsWith('[robô] entendi')) ? 'entendido' : 'aguardando',
-      resposta: ultimaRobo?.replace(/^\[robô\]\s*/, '') ?? null,
+      resposta: doRobo.at(-1)?.body.replace(/^\[robô\]\s*/, '') ?? null,
       erro: coms.erro ?? null,
     });
   }
@@ -121,13 +179,16 @@ export async function montarEstado(gh, agora = Date.now()) {
   const plano = await seguro(async () => {
     const [tp, ta] = await Promise.all([gh.arquivo(PLANO), gh.arquivo(FASE_A)]);
     if (tp == null || ta == null) throw new Error('arquivo do plano não encontrado na main');
-    return montarFases(itensDoPlano(tp), itensFaseA(ta, tp), reservas, AGENTES);
+    return montarFases(itensDoPlano(tp), itensFaseA(ta, tp), reservas.filter((r) => r.estado === 'em-curso'), AGENTES);
   });
+  if (plano.erro) erros.push(`Plano: ${plano.erro}`);
 
   return {
     agora: new Date(agora).toISOString(),
-    mergeAutomatico, filaDono: Array.isArray(filaDono) ? filaDono : null,
-    agentes, pendencias, comandos,
+    roboLeComandos: ROBO_LE_COMANDOS, roboGravaAcao: ROBO_GRAVA_ACAO,
+    mergeAutomatico, filaDono,
+    agentes, pendencias,
+    comandos: lista ? comandos : { erro: issues.erro },
     plano: plano.erro ? { erro: plano.erro } : plano,
     erros,
   };
@@ -138,50 +199,66 @@ export function filaDoDono(quadro) {
   return sec.split('\n').filter((l) => /^- \[ \]/.test(l)).map((l) => l.replace(/^- \[ \]\s*/, '').trim());
 }
 
-async function montarAgente(gh, a, { reservas, prs, branches, agora }) {
-  const ag = { id: a.id, nome: a.nome, raia: a.raia ?? null, agenda: a.agenda };
+async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes }) {
+  const ag = { id: a.id, nome: a.nome, raia: a.raia ?? null, agenda: a.agenda, semLeitura: [] };
+  if (!fontes.issues) ag.semLeitura.push('tarefa');
+  if (!fontes.prs) ag.semLeitura.push('PR');
+  if (!fontes.branches) ag.semLeitura.push('branch e commits');
 
   // Batimento e ação: a última foto no espelho.
   const foto = await seguro(() => gh.get(`commits/${encodeURIComponent(a.espelho)}`));
-  // Espelho que ainda não existe (raia que nunca rodou): 404 ou 422 "No commit found" = sem foto.
   if (foto.erro && (foto.status === 404 || foto.status === 422)) {
+    // Espelho que ainda não existe (raia que nunca rodou): sem foto.
     ag.batimento = null; ag.vivo = false; ag.acao = null;
   } else if (foto.erro) {
-    ag.erroBatimento = foto.erro; ag.vivo = null;
+    ag.erroBatimento = foto.erro; ag.vivo = null; ag.acao = null;
   } else {
-    const assunto = foto.commit.message.split('\n')[0];
     ag.batimento = minutosDesde(foto.commit.committer.date, agora);
     ag.vivo = ag.batimento < VIVO_MIN;
-    ag.acao = ag.vivo ? acaoDaFoto(assunto) : null;
+    ag.acao = ag.vivo ? acaoDaFoto(foto.commit.message) : null;
   }
+
+  // Devia estar rodando e não está: a janela de um TURNO abriu há mais de 15 min e não há foto
+  // desde então. A rede e o integrador ficam de fora: eles só fotografam quando há o que fechar e
+  // encerram calados no caso normal — contá-los dava alarme falso todo dia (medido em 03/12/2026,
+  // com os dados reais: as duas redes da noite apareciam como "não rodou").
+  const j = janelaAtual(a.agenda, agora);
+  if (j && /^Turno/.test(j.nome) && ag.vivo === false && agora - j.ini > VIVO_MIN * 60e3) ag.naoRodou = j;
 
   // Branch de trabalho ativa: a mais recente que casa com o padrão da raia.
   ag.branch = Array.isArray(branches) ? branches.filter((b) => a.branch.test(b)).sort().at(-1) ?? null : null;
 
-  // Reserva aberta: a do agente, mais nova.
-  const r = reservas.filter((x) => x.marca === a.marca).sort((x, y) => y.numero - x.numero)[0];
-  if (r) {
-    const msgs = ag.branch ? await seguro(async () => (await gh.get(`commits?sha=${encodeURIComponent(ag.branch)}&per_page=100`)).map((c) => c.commit.message)) : [];
-    const item = /—\s*(.+?)\s*\[(raia \d|integrador)\]\s*$/.exec(r.titulo)?.[1] ?? r.titulo;
-    ag.reserva = {
-      numero: r.numero, item,
-      fatias: Array.isArray(msgs) ? fatiasDaReserva(r.corpo, r.numero, msgs) : { erro: msgs.erro },
-    };
-  } else {
-    ag.reserva = null;
-  }
-
-  // Últimos commits da branch de trabalho.
+  // Commits da branch (até 500, para as fatias de reserva que atravessam dias).
+  let commits = [];
   if (ag.branch) {
-    const cs = await seguro(() => gh.get(`commits?sha=${encodeURIComponent(ag.branch)}&per_page=6`));
-    ag.commits = cs.erro ? { erro: cs.erro } : cs
-      .filter((c) => !/^Merge /.test(c.commit.message))
-      .slice(0, 5)
-      .map((c) => ({ sha: c.sha.slice(0, 7), msg: c.commit.message.split('\n')[0], min: minutosDesde(c.commit.committer.date, agora) }));
-  } else ag.commits = [];
+    const cs = await seguro(async () => {
+      const t = [];
+      for (let p = 1; p <= 5; p++) {
+        const pg = await gh.get(`commits?sha=${encodeURIComponent(ag.branch)}&per_page=100&page=${p}`);
+        t.push(...pg);
+        if (pg.length < 100) break;
+      }
+      return t;
+    });
+    if (cs.erro) ag.semLeitura.push('commits');
+    commits = cs.erro ? null : cs;
+  }
+  ag.commits = commits === null ? { erro: 'não consegui ler os commits da branch' } : commits
+    .filter((c) => !/^Merge /.test(c.commit.message))
+    .slice(0, 5)
+    .map((c) => ({ sha: c.sha.slice(0, 7), msg: c.commit.message.split('\n')[0], min: minutosDesde(c.commit.committer.date, agora) }));
 
-  // PR aberto da branch, com checks.
-  const pr = Array.isArray(prs) ? prs.find((p) => ag.branch && p.head.ref === ag.branch) : null;
+  // Reserva em curso do agente, mais nova.
+  const r = reservas.filter((x) => x.marca === a.marca && x.estado === 'em-curso').sort((x, y) => y.numero - x.numero)[0];
+  ag.reserva = r ? {
+    numero: r.numero,
+    item: /—\s*(.+?)\s*\[(raia \d|integrador)\]\s*$/.exec(r.titulo)?.[1] ?? r.titulo,
+    fatias: commits === null ? { erro: 'não consegui ler os commits da branch' } : fatiasDaReserva(r.corpo, r.numero, commits),
+  } : null;
+
+  // PR aberto da branch, só se vier DESTE repositório (num repo público, um fork pode abrir PR de
+  // uma branch com o mesmo nome).
+  const pr = Array.isArray(prs) ? prs.find((p) => ag.branch && p.head.ref === ag.branch && p.head.repo?.full_name === p.base.repo?.full_name) : null;
   if (pr) {
     const det = await seguro(() => gh.get(`pulls/${pr.number}`));
     const runs = await seguro(() => gh.get(`commits/${pr.head.sha}/check-runs?per_page=100`));
@@ -202,8 +279,7 @@ async function montarAgente(gh, a, { reservas, prs, branches, agora }) {
 
   // Quadro da raia.
   if (a.quadro) {
-    const ref = ag.branch ?? 'main';
-    const q = await seguro(() => gh.arquivo(a.quadro, ref));
+    const q = await seguro(() => gh.arquivo(a.quadro, ag.branch ?? 'main'));
     ag.quadro = q?.erro ? { erro: q.erro } : q;
   }
   return ag;
@@ -212,5 +288,6 @@ async function montarAgente(gh, a, { reservas, prs, branches, agora }) {
 // "O dono faz à mão" na descrição do PR: as linhas de lista daquela seção.
 export function comMao(corpo) {
   const sec = /##[^\n]*(?:à mão|a mão)[^\n]*\n([\s\S]*?)(?=\n## |$)/i.exec(corpo ?? '')?.[1] ?? '';
-  return sec.split('\n').filter((l) => /^\s*[-*] /.test(l)).map((l) => l.replace(/^\s*[-*]\s*(\[ \]\s*)?/, '').trim()).filter(Boolean);
+  return sec.split('\n').filter((l) => /^\s*[-*] /.test(l)).map((l) => l.replace(/^\s*[-*]\s*(\[ \]\s*)?/, '').trim())
+    .filter((x) => x && !/^nada/i.test(x));
 }
