@@ -442,7 +442,7 @@ function paginaPendencias() {
 function paginaComandos() {
   const opcoes = estado.agentes.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join("");
   const lista = estado.comandos.erro ? erroBox(estado.comandos.erro) : estado.comandos.map((c) => {
-    const [rot, cor] = c.estado === "concluido" ? ["Concluído", "c-ok"] : c.estado === "entendido" ? ["Entendido", "c-acc"] : ["Aguardando", "c-work"];
+    const [rot, cor] = c.estado === "concluido" ? ["Concluído", "c-ok"] : c.estado === "entendido" ? ["Entendido", "c-acc"] : c.estado === "semleitura" ? ["Sem leitura", "c-bad"] : ["Aguardando", "c-work"];
     return `<div class="r"><span class="chip ${cor}">${rot}</span><div class="grow"><div class="t">${esc(c.texto)}</div><div class="s">${esc(c.agente)}, ${quando(c.quando)}${c.resposta ? `. ${esc(c.resposta)}` : ""}</div>${c.erro ? erroBox(c.erro) : ""}</div></div>`;
   }).join("");
   const aviso = estado.roboLeComandos ? "" : `<div class="errbox">Os robôs ainda não leem comandos. O comando fica gravado e passa a ser lido quando a atualização dos robôs entrar. Até lá, use as respostas às perguntas.</div>`;

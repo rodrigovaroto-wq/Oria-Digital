@@ -140,8 +140,10 @@ export async function montarEstado(gh, agora = Date.now()) {
 
   // Paginado, com o teto que vira erro: num repo público, 100 comentários de estranho empurravam a
   // fala do dono e a do robô para fora da 1ª página, e "aguardando" saía trocado sem erro
-  // (revisor de segurança, 6º ciclo, MÉDIO).
-  const comentariosDe = async (n) => seguro(() => gh.todas(`issues/${n}/comments`));
+  // (revisor de segurança, 6º ciclo, MÉDIO). Teto de 2 páginas, não 5: com 5, spam de 400+
+  // comentários em ~12 issues abertas somava +48 chamadas por carga e passava das 5.000/h do token
+  // (revisor de segurança, 7º ciclo, MÉDIO). Com 2, o pior caso é +1 por issue aberta (README).
+  const comentariosDe = async (n) => seguro(() => gh.todas(`issues/${n}/comments`, 2));
   const nomeDaMarca = (m) => [...AGENTES, INTEGRADOR].find((a) => a.marca === m)?.nome ?? 'sem agente';
 
   const pendencias = [];
@@ -182,7 +184,8 @@ export async function montarEstado(gh, agora = Date.now()) {
     const doRobo = coms.erro ? [] : coms.filter((c) => quemFalou(c.user?.login, c.body) === 'robo');
     comandos.push({
       numero: i.number, agente: nomeDaMarca(marcaDoTitulo(i.title)), texto: i.body, quando: i.created_at,
-      estado: i.state === 'closed' ? 'concluido' : doRobo.some((c) => c.body.startsWith('[robô] entendi')) ? 'entendido' : 'aguardando',
+      // Comentários ilegíveis não são "aguardando" (regra 1): o robô pode ter respondido.
+      estado: i.state === 'closed' ? 'concluido' : coms.erro ? 'semleitura' : doRobo.some((c) => c.body.startsWith('[robô] entendi')) ? 'entendido' : 'aguardando',
       resposta: doRobo.at(-1)?.body.replace(/^\[robô\]\s*/, '') ?? null,
       erro: coms.erro ?? null,
     });

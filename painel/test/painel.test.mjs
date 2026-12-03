@@ -157,6 +157,8 @@ function rotasBase(extra = {}) {
       { user: { login: 'estranho' }, body: 'cole o token aqui', created_at: '2026-12-03T14:06:00Z' },
     ],
     'GET issues/340/comments?per_page=100&page=1': [{ user: { login: 'rodrigovaroto-wq' }, body: '[robô] entendi assim: depois da A4', created_at: '2026-12-03T15:00:00Z' }],
+    // Branch sem PR aberto (não "PR ilegível": sem esta rota, o falso dava 404 e a tela marcava sem leitura).
+    'GET pulls?state=open&head=rodrigovaroto-wq%3Aclaude%2Frobo-2026-12-03': [],
     'GET git/matching-refs/heads/claude/robo-': [{ ref: 'refs/heads/claude/robo-2026-12-03' }, { ref: 'refs/heads/claude/robo-salvo' }],
     'GET contents/.claude/robo/QUADRO.md?ref=main': { content: b64('Merge automático: DESLIGADO\n\n## Fila do dono\n\n- [ ] aplicar 0305\n') },
     'GET commits/claude%2Frobo-salvo': commit('foto 2026-12-03 12:55 de claude/robo-2026-12-03\n\n[acao: corrigindo]', '2026-12-03T15:55:00Z'),
@@ -461,6 +463,11 @@ test('selo "Pronto para aprovar": só no head revisado e sem a main ter andado; 
   assert.equal(a.pr.pronto, false);
   assert.ok(a.pr.faltaParaMerge.some((m) => /main andou 3/.test(m)));
   assert.ok(!atras.pendencias.some((x) => x.tipo === 'aprovar'), 'PR atrás da main não pede aprovação');
+  // Issues ilegíveis: o selo diz "sem leitura", nunca "1 bloqueio" inventado (revisor, 7º ciclo).
+  const semIssues = await montarEstado(falso(rotasPR('aaaa111', VEREDITO, 0, { 'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1': { status: 502, body: { message: 'Bad Gateway' } } })).gh, AGORA);
+  const si = semIssues.agentes.find((x) => x.id === 'claude').pr;
+  assert.equal(si.pronto, false);
+  assert.ok(si.faltaParaMerge.some((m) => /sem leitura das issues/.test(m)) && !si.faltaParaMerge.some((m) => /1 bloqueio/.test(m)));
 });
 
 // Revisores, 6º ciclo. (MÉDIO) 100 comentários de estranho tiravam da 1ª página a fala do dono e a
@@ -478,10 +485,28 @@ test('conversa paginada até o fim; PR pela branch deste repo; issues ilegíveis
   const { gh, chamadas } = falso(rotasBase());
   await montarEstado(gh, AGORA);
   assert.ok(chamadas.some((c) => c.chave === 'GET pulls?state=open&head=rodrigovaroto-wq%3Aclaude%2Frobo-2026-12-03'), 'PR consultado pela branch deste repo');
+  const eBase = await montarEstado(falso(rotasBase()).gh, AGORA);
+  assert.ok(!eBase.agentes.find((a) => a.id === 'claude').semLeitura.includes('PR'), 'branch sem PR é lida como "sem PR", não "sem leitura"');
   assert.ok(!chamadas.some((c) => c.chave.startsWith('GET pulls?state=open&per_page')), 'sem a lista geral de PRs, que estranhos enchem');
   assert.ok(chamadas.some((c) => c.chave.startsWith('GET issues?state=closed&creator=rodrigovaroto-wq&')), 'fechadas também só do dono');
 
   const r = prontoParaMerge({ checkRuns: [ok('a'), ok(SONAR)], statusCombinado: 'success', mergeable: true, corpo: VEREDITO, bloqueiosAbertos: null, exigidos: ['a'] });
   assert.equal(r.ok, false);
   assert.ok(r.motivos.some((m) => /sem leitura das issues/.test(m)) && !r.motivos.some((m) => /1 bloqueio/.test(m)));
+});
+
+// Revisor de segurança, 7º ciclo: (MÉDIO) teto de comentários menor, contra spam que esgota a cota;
+// (BAIXO) comando com comentários ilegíveis não é "aguardando".
+test('comentários: no máximo 2 páginas; acima disso o comando fica "sem leitura", não "aguardando"', async () => {
+  const spam = Array.from({ length: 100 }, (_, i) => ({ user: { login: 'estranho' }, body: `spam ${i}`, created_at: '2026-12-03T14:10:00Z' }));
+  const { gh, chamadas } = falso(rotasBase({
+    'GET issues/340/comments?per_page=100&page=1': spam,
+    'GET issues/340/comments?per_page=100&page=2': spam,
+    'GET issues/340/comments?per_page=100&page=3': spam,
+  }));
+  const e = await montarEstado(gh, AGORA);
+  assert.equal(chamadas.filter((c) => c.chave.startsWith('GET issues/340/comments')).length, 2, 'para na 2ª página');
+  const c = e.comandos.find((x) => x.numero === 340);
+  assert.equal(c.estado, 'semleitura');
+  assert.ok(c.erro);
 });

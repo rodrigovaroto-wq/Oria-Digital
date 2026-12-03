@@ -110,9 +110,11 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
   chamadas ao GitHub com tudo parado. Cada agente ativo, com branch, reserva e PR aberto, soma até
   9 (o PR é consultado pela branch, e a avaliação lê checks, status, `suites.yml` do head e até dois
   `compare`): com as três raias assim, cerca de 40. Soma-se
-  ainda 1 por pergunta, bloqueio, alerta ou comando aberto.
+  ainda 1 por pergunta, bloqueio, alerta ou comando aberto — 2 se a conversa passar de 100
+  comentários; acima de 200 ela aparece como "sem leitura" (teto contra spam de estranho no repo
+  público).
   Comando fechado não lê comentários, e só entram os 20 comandos mais recentes. Com 1 aba visível
-  e carga a cada minuto, são até cerca de 2.500 chamadas por hora, abaixo das 5.000 do token. Aba
+  e carga a cada minuto, são cerca de 2.500 chamadas por hora. No pior caso de spam (20 conversas abertas com mais de 100 comentários cada), cerca de 80 por carga, 4.800 por hora: no limite das 5.000. Se a cota apertar, a tela mostra o erro do GitHub, não dado velho como novo, abaixo das 5.000 do token. Aba
   escondida não carrega, e duas cargas nunca rodam juntas.
 
 ## Testes
@@ -121,7 +123,7 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
 node --test 'painel/test/*.test.mjs'
 ```
 
-São 30 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
+São 31 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
 vez reprova testes assim:
 
 | Proteção desligada | Testes reprovados |
@@ -162,4 +164,6 @@ vez reprova testes assim:
 | Veredito do ciclo mais recente (duas últimas linhas) | 1 |
 | Conversa paginada até o fim | 1 |
 | Issues fechadas só do dono | 5 |
-| Issues ilegíveis não viram "1 bloqueio" | 1 |
+| Issues ilegíveis não viram "1 bloqueio" (regra e selo da tela) | 1 + 1 |
+| Comentários com teto de 2 páginas (cota) | 1 |
+| Comando com comentários ilegíveis = "sem leitura" | 1 |
