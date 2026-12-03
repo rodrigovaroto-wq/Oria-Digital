@@ -255,8 +255,11 @@ async function montarAgente(gh, a, { reservas, branches, agora, fontes, bloqueio
   if (j && /^Turno/.test(j.nome) && ag.vivo === false && agora - j.ini > VIVO_MIN * 60e3
       && (instanteFoto === null || instanteFoto < j.ini)) ag.naoRodou = j;
 
-  // Branch de trabalho ativa: a mais recente que casa com o padrão da raia.
-  ag.branch = Array.isArray(branches) ? branches.filter((b) => a.branch.test(b)).sort().at(-1) ?? null : null;
+  // Branch de trabalho ativa: a mais recente que casa com o padrão da raia. A data no nome é
+  // AAAA-MM-DD, então a ordem por código de caractere é a ordem do tempo; o comparador explícito
+  // é o mesmo do sort() padrão (o Sonar, regra S2871, recusa o sort sem comparador).
+  const porCodigo = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  ag.branch = Array.isArray(branches) ? branches.filter((b) => a.branch.test(b)).sort(porCodigo).at(-1) ?? null : null;
 
   // Últimos commits da branch (só a 1ª página: é o que a tela mostra).
   if (ag.branch) {
