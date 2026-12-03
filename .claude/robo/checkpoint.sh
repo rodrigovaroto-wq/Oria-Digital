@@ -73,6 +73,12 @@ set -u
 alvo="${1:?informe a branch (ou o seletor da raia: - | raia2 | raia3 | integrador)}"
 modo="${2:?informe o modo: laco | uma | batimento | restaurar | hora | lista | fora | colisao}"
 repo=rodrigovaroto-wq/Oria-Digital
+# O login do dono. O robô abre issue e comenta com ele, e o repositório é PÚBLICO (conferido em
+# 03/12/2026): qualquer pessoa abre issue. Sem este filtro, uma issue "Robô: trabalho — X [raia 1]"
+# de um estranho, sem lista de arquivos, colidia com tudo e deixava a raia sem item todo dia; com
+# "## Descartada" no corpo, cancelava o item X para sempre; um "Robô: bloqueio —" sem marca parava
+# o merge de todas as raias; e o corpo inteiro ia para o prompt do Plan.
+dono=rodrigovaroto-wq
 data_re='[0-9]{4}-[0-9]{2}-[0-9]{2}'
 
 parou() { echo "CHECKPOINT PAROU: $1" >&2; exit "$2"; }
@@ -226,7 +232,7 @@ issues_uma_vez() {
     [ "$p" -le 10 ] || parou "mais de 1.000 issues e PRs abertos — o teto da listagem" 7
     pagina="$(gh api "repos/$repo/issues?state=open&per_page=100&page=$p")" || parou "gh api das issues falhou (página $p)" 7
     [ "$(printf '%s' "$pagina" | jq 'length')" -gt 0 ] || break
-    saida="$saida$(printf '%s' "$pagina" | jq -r ".[] | select(.pull_request | not) | $1")
+    saida="$saida$(printf '%s' "$pagina" | jq -r --arg dono "$dono" ".[] | select(.pull_request | not) | select(.user.login == \$dono) | $1")
 " || parou "jq das issues falhou" 7
   done
   printf '%s' "$saida"

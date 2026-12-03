@@ -230,7 +230,11 @@ nota: ainda não é ## Concluída" \
     {number:26,title:"Robô: trabalho — Y2 [raia 3]",body:$b26},
     {number:27,title:"Robô: trabalho — Z2 [raia 2]",body:$b26},
     {number:28,title:"Robô: trabalho — A2 [raia 2]",body:$b28},
-    {number:29,title:"Robô: trabalho — B2 [raia 2]",body:$b29}]' > "$GH_ISSUES"
+    {number:29,title:"Robô: trabalho — B2 [raia 2]",body:$b29}]
+  | map(.user = {login:"rodrigovaroto-wq"})
+  + [{number:30,title:"Robô: trabalho — invasor [raia 1]",body:"sem lista",user:{login:"estranho"}},
+     {number:31,title:"Robô: bloqueio — invasor",body:"x",user:{login:"estranho"}},
+     {number:32,title:"Robô: trabalho — sem autor [raia 2]",body:"sem lista"}]' > "$GH_ISSUES"
 novo_remoto
 (cd "$base/c0" && mkdir -p N8N/lib && echo z > N8N/lib/z.mjs && git add -A && git commit -qm lib && git push -q origin main 2>/dev/null)
 clone f2 "$R2"; cd "$base/f2"
@@ -307,6 +311,16 @@ s="$(GH_POR_PAGINA=3 bash "$script" raia2 perguntas 2>&1)"
 confere "perguntas pagina e não mistura reservas" tem "$s" "PERGUNTAS-OK 2"
 confere "perguntas traz a de outra página" tem "$s" "#21 Robô: qual fonte? [raia 2]"
 s="$(GH_FALHA=1 bash "$script" raia2 perguntas 2>&1)"; rc=$?; confere "gh falho nas perguntas → exit 7" test "$rc" = 7
+# Repositório público: issue de quem não é o dono não é reserva nem bloqueio (#30 e #31 de um
+# estranho, #32 sem autor). Sem o filtro, RESERVAS-OK e PERGUNTAS-OK contam a mais e a #30, sem
+# lista, colide com tudo.
+s="$(cp_ raia2 reservas)"
+confere "reserva de estranho não entra nas reservas" bash -c '! printf "%s" "$1" | grep -q "#30 "' _ "$s"
+confere "issue sem autor não entra nas reservas" bash -c '! printf "%s" "$1" | grep -q "#32 "' _ "$s"
+s="$(cp_ raia2 perguntas)"
+confere "bloqueio de estranho não entra nas perguntas" bash -c '! printf "%s" "$1" | grep -q "#31 "' _ "$s"
+s="$(cp_ raia3 colisao 26 todas)"
+confere "reserva sem lista de estranho não colide" bash -c '! printf "%s" "$1" | grep -q "COLIDE #30"' _ "$s"
 
 # --- fatias: "feita" = commit vivo com a linha exata "Reserva: #N fatia K"
 cd "$base/f3"; git reset -q --hard HEAD; git clean -fdq
