@@ -54,3 +54,49 @@ export function prontoParaMerge({ checkRuns, statusCombinado, mergeable, corpo, 
   if (bloqueiosAbertos > 0) motivos.push(`${bloqueiosAbertos} bloqueio(s) aberto(s) da raia`);
   return { ok: motivos.length === 0, motivos };
 }
+
+// ---- O head atual é o que os revisores viram, e a main não andou desde então ----
+// Por quê (revisor de segurança, 4º ciclo do painel, ALTO e MÉDIO): o veredito mora na descrição
+// do PR e não muda quando o head muda. Sem estas duas conferências, um head novo — o integrador
+// atualizando a branch às 04:00, um push depois da revisão — com CI verde ficava "pronto" e o botão
+// fundia código que ninguém revisou; e, fundido o PR de uma raia, o da outra continuava "pronto"
+// sem ter rodado junto com ela. O fechamento confere o mesmo no merge (head == /tmp/robo-revisado
+// e main == /tmp/robo-main-revisada, passo 5.3); aqui o painel lê o SHA da linha "Revisado:".
+
+// Depois da revisão, o fechamento só pode commitar o quadro (o compartilhado ou o da raia).
+const QUADRO = /^\.claude\/robo\/(raias\/\d\/)?QUADRO\.md$/;
+
+// A ÚLTIMA linha "Revisado: <sha>" da descrição (a do ciclo que passou), ou null.
+export function shaRevisado(corpo) {
+  const m = [...(corpo ?? '').matchAll(/^Revisado:\s*`?([0-9a-f]{7,40})`?\s*$/gm)];
+  return m.length ? m.at(-1)[1] : null;
+}
+
+// Devolve { checkRuns, statusCombinado, ok, motivos } — tudo lido no head do PR, inclusive a lista
+// de jobs (um PR que muda suites.yml é julgado pelos jobs que ELE define). Erro de leitura sobe:
+// quem chama decide (a tela mostra "sem leitura"; o botão recusa).
+export async function avaliarMerge(gh, { pr, bloqueiosAbertos }) {
+  const head = pr.head.sha;
+  const [runs, st, suites, base] = await Promise.all([
+    gh.get(`commits/${head}/check-runs?per_page=100`),
+    gh.get(`commits/${head}/status`),
+    gh.arquivo('.github/workflows/suites.yml', head),
+    gh.get(`compare/main...${head}`),
+  ]);
+  const r = prontoParaMerge({
+    checkRuns: runs.check_runs, statusCombinado: st.state, mergeable: pr.mergeable,
+    corpo: pr.body, bloqueiosAbertos, exigidos: jobsDoSuites(suites),
+  });
+  const rev = shaRevisado(pr.body);
+  if (!rev) r.motivos.push('a descrição não traz a linha "Revisado: <sha>"');
+  else if (!head.startsWith(rev)) {
+    let cmp = null;
+    try { cmp = await gh.get(`compare/${rev}...${head}`); } catch (e) { if (e.status !== 404) throw e; }
+    const soQuadro = cmp && (cmp.status === 'identical' || (cmp.status === 'ahead'
+      && (cmp.files ?? []).every((f) => QUADRO.test(f.filename) && (!f.previous_filename || QUADRO.test(f.previous_filename)))));
+    if (!soQuadro) r.motivos.push(`o head mudou depois da revisão (revisado ${rev.slice(0, 7)}, head ${head.slice(0, 7)}): precisa de nova revisão`);
+  }
+  if (base.behind_by > 0) r.motivos.push(`a main andou ${base.behind_by} commit(s) depois deste head: o integrador ou o próximo fechamento atualiza e revisa`);
+  r.ok = r.motivos.length === 0;
+  return { checkRuns: runs.check_runs, statusCombinado: st.state, ...r };
+}

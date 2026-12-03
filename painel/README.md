@@ -62,13 +62,19 @@ separado do portal do cliente.
 
 **A regra do merge** (uma só, para o selo e para o botão):
 
-1. Cada job de `.github/workflows/suites.yml` com `success`, pelo nome, mais o "SonarCloud Code
-   Analysis".
+1. Cada job do `.github/workflows/suites.yml` **do próprio head do PR** com `success`, pelo nome,
+   mais o "SonarCloud Code Analysis".
 2. Status combinado `success` e `mergeable`.
 3. Na descrição do PR, as duas linhas
    `ACHADOS: n (CRÍTICO a, ALTO b, MÉDIO c, BAIXO d)` dos revisores, sem CRÍTICO, ALTO nem MÉDIO
    e com no máximo 2 BAIXO somando os dois revisores.
 4. Nenhuma issue `Robô: bloqueio —` aberta da raia, nem sem marca de raia, que vale para todas.
+5. O head atual é o revisado: a linha `Revisado: <sha>` da descrição (a última) é o head, ou o
+   head difere dela só no quadro (`.claude/robo/QUADRO.md` ou `.claude/robo/raias/N/QUADRO.md`).
+   Sem isso, um push ou uma atualização do integrador depois da revisão deixaria "pronto" um código
+   que ninguém revisou: o veredito na descrição não muda quando o head muda.
+6. A `main` não andou desde o head (`compare/main...head` com `behind_by` 0). Fundido o PR de uma
+   raia, o da outra deixa de estar pronto até ser atualizado e revisado de novo.
 
 A tela mostra o que falta, item por item.
 
@@ -100,11 +106,12 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
   distribuído, a defesa é a senha longa. Para subir esse teto, guardar a contagem num banco.
 - **Horários fixos no código.** Os horários de cada agente estão em `lib/config.mjs`, iguais aos da
   ficha `robo-em-turnos` (o integrador roda às 04:00). Mudança de horário é PR nos dois lugares.
-- **Custo por carga** (medido em 03/12/2026): 15 chamadas ao GitHub com tudo parado. Cada agente
-  ativo, com branch, reserva e PR aberto, soma 5: com as três raias assim, são cerca de 30. Soma-se
+- **Custo por carga** (medido em 03/12/2026 e recontado com a regra 5–6): 14 chamadas ao GitHub com
+  tudo parado. Cada agente ativo, com branch, reserva e PR aberto, soma até 8 (a avaliação do PR lê
+  checks, status, `suites.yml` do head e até dois `compare`): com as três raias assim, cerca de 38. Soma-se
   ainda 1 por pergunta, bloqueio, alerta ou comando aberto.
   Comando fechado não lê comentários, e só entram os 20 comandos mais recentes. Com 1 aba visível
-  e carga a cada minuto, são até cerca de 2.100 chamadas por hora, abaixo das 5.000 do token. Aba
+  e carga a cada minuto, são até cerca de 2.500 chamadas por hora, abaixo das 5.000 do token. Aba
   escondida não carrega, e duas cargas nunca rodam juntas.
 
 ## Testes
@@ -113,7 +120,7 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
 node --test 'painel/test/*.test.mjs'
 ```
 
-São 26 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
+São 27 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
 vez reprova testes assim:
 
 | Proteção desligada | Testes reprovados |
@@ -143,3 +150,7 @@ vez reprova testes assim:
 | Limite de 20 comandos | 1 |
 | Até 2 BAIXO somando os revisores | 1 |
 | Bloqueio sem marca vale para todas as raias | 1 |
+| Head = o revisado, ou só o quadro depois dele | 1 |
+| Renomear código para o quadro não conta como "só o quadro" | 1 |
+| PR atrás da `main` não está pronto | 1 |
+| Jobs do `suites.yml` do head, não da `main` | 2 |

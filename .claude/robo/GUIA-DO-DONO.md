@@ -93,7 +93,9 @@ O botão **Fazer merge** só aparece quando o PR passa na mesma regra do fechame
 - cada job do CI e o Sonar verdes, conferidos pelo nome;
 - status combinado verde e o PR sem conflito com a `main`;
 - os dois revisores sem achado CRÍTICO, ALTO ou MÉDIO, e no máximo 2 BAIXO somando os dois;
-- nenhum bloqueio aberto da raia.
+- nenhum bloqueio aberto da raia;
+- o commit atual é o que os revisores viram (ou só o quadro mudou depois);
+- a `main` não andou desde então.
 
 O que faltar aparece escrito no próprio PR, na página do agente.
 

@@ -212,7 +212,9 @@ git fetch -q origin main && git merge --no-edit origin/main
 
 Siga `.claude/commands/autopilot.md` **etapa 5**, menos o passo 5.1 de lá: o push já foi feito,
 e recusado é a regra 3. Use o template, a trilha, as fatias, medido × suposto e o que o dono faz
-à mão. Cole a saída literal dos revisores do ciclo que passou (passo 2.6) e os BAIXO deixados, com o SHA de `/tmp/robo-revisado`. O
+à mão. Cole a saída literal dos revisores do ciclo que passou (passo 2.6) e os BAIXO deixados, e uma
+linha própria `Revisado: <SHA completo de /tmp/robo-revisado>`: o painel do dono só mostra
+"pronto" e só faz merge quando o head atual é esse SHA ou difere dele só no quadro. O
 corpo do PR vai num arquivo em `/tmp`.
 
 **O título traz a raia e só as reservas CONCLUÍDAS.** A marca de concluída se

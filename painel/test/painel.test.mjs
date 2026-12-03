@@ -282,12 +282,15 @@ test('comando: issue "Dono: comando — … [raia N]" com o texto inteiro no cor
 });
 
 const SUITES = 'name: x\non: [push]\njobs:\n  banco:\n    runs-on: u\n  suites:\n    needs: [banco]\n';
-const VEREDITO = 'ACHADOS: 1 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 1)\n...\nACHADOS: 0 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 0)';
+const VEREDITO = 'ACHADOS: 1 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 1)\n...\nACHADOS: 0 (CRÍTICO 0, ALTO 0, MÉDIO 0, BAIXO 0)\nRevisado: aaaa111';
 const ok = (name) => ({ name, status: 'completed', conclusion: 'success' });
-function rotasMerge({ head = 'h1', mergeable = true, runs, estado = 'success', ref = 'claude/robo-2026-12-03', origem = 'rodrigovaroto-wq/Oria-Digital', corpo = VEREDITO, bloqueios = [] } = {}) {
+function rotasMerge({ head = 'aaaa111', mergeable = true, runs, estado = 'success', ref = 'claude/robo-2026-12-03', origem = 'rodrigovaroto-wq/Oria-Digital', corpo = VEREDITO, bloqueios = [], atras = 0, extra = {} } = {}) {
   return {
     'GET pulls/50': { state: 'open', head: { ref, sha: head, repo: { full_name: origem } }, mergeable, body: corpo },
-    'GET contents/.github/workflows/suites.yml?ref=main': { content: b64(SUITES) },
+    [`GET contents/.github/workflows/suites.yml?ref=${head}`]: { content: b64(SUITES) },
+    // A resposta real de compare tem o campo `status`: vai no envelope, senão o falso a lê como código HTTP.
+    [`GET compare/main...${head}`]: { status: 200, body: { status: atras ? 'diverged' : 'ahead', behind_by: atras, ahead_by: 1 } },
+    ...extra,
     'GET issues?state=open&per_page=100&page=1': bloqueios,
     [`GET commits/${head}/check-runs?per_page=100`]: { check_runs: runs ?? [ok('banco'), ok('suites'), ok('SonarCloud Code Analysis')] },
     [`GET commits/${head}/status`]: { state: estado },
@@ -297,49 +300,75 @@ function rotasMerge({ head = 'h1', mergeable = true, runs, estado = 'success', r
 
 test('merge: funde com sha = head conferido; recusa checks pendentes, status não-success, head mudado e conflito', async () => {
   const certo = falso(rotasMerge());
-  await fazerMerge(certo.gh, { numero: 50, headVisto: 'h1' });
-  assert.deepEqual(certo.chamadas.at(-1).corpo, { merge_method: 'merge', sha: 'h1' });
+  await fazerMerge(certo.gh, { numero: 50, headVisto: 'aaaa111' });
+  assert.deepEqual(certo.chamadas.at(-1).corpo, { merge_method: 'merge', sha: 'aaaa111' });
 
   const pend = falso(rotasMerge({ runs: [ok('banco'), { name: 'suites', status: 'in_progress', conclusion: null }, ok('SonarCloud Code Analysis')] }));
-  await assert.rejects(fazerMerge(pend.gh, { numero: 50, headVisto: 'h1' }), /suites: rodando/);
+  await assert.rejects(fazerMerge(pend.gh, { numero: 50, headVisto: 'aaaa111' }), /suites: rodando/);
   assert.ok(!pend.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge com check pendente');
 
   const st = falso(rotasMerge({ estado: 'pending' }));
-  await assert.rejects(fazerMerge(st.gh, { numero: 50, headVisto: 'h1' }), /pending/);
+  await assert.rejects(fazerMerge(st.gh, { numero: 50, headVisto: 'aaaa111' }), /pending/);
 
   const mudou = falso(rotasMerge());
   await assert.rejects(fazerMerge(mudou.gh, { numero: 50, headVisto: 'velho' }), /mudou/);
 
   const conf = falso(rotasMerge({ mergeable: false }));
-  await assert.rejects(fazerMerge(conf.gh, { numero: 50, headVisto: 'h1' }), /conflito/);
+  await assert.rejects(fazerMerge(conf.gh, { numero: 50, headVisto: 'aaaa111' }), /conflito/);
 
   const vazio = falso(rotasMerge({ runs: [] }));
-  await assert.rejects(fazerMerge(vazio.gh, { numero: 50, headVisto: 'h1' }), /ainda não apareceu/);
+  await assert.rejects(fazerMerge(vazio.gh, { numero: 50, headVisto: 'aaaa111' }), /ainda não apareceu/);
 
   // Pelo NOME: o Sonar ausente (atrasado) não passa, mesmo com todos os presentes verdes.
   const semSonar = falso(rotasMerge({ runs: [ok('banco'), ok('suites')] }));
-  await assert.rejects(fazerMerge(semSonar.gh, { numero: 50, headVisto: 'h1' }), /SonarCloud Code Analysis: ainda não apareceu/);
+  await assert.rejects(fazerMerge(semSonar.gh, { numero: 50, headVisto: 'aaaa111' }), /SonarCloud Code Analysis: ainda não apareceu/);
   // Veredito dos revisores e bloqueio aberto da raia.
   const semVeredito = falso(rotasMerge({ corpo: 'sem revisão' }));
-  await assert.rejects(fazerMerge(semVeredito.gh, { numero: 50, headVisto: 'h1' }), /veredito dos dois revisores/);
+  await assert.rejects(fazerMerge(semVeredito.gh, { numero: 50, headVisto: 'aaaa111' }), /veredito dos dois revisores/);
   const medio = falso(rotasMerge({ corpo: VEREDITO.replace('MÉDIO 0, BAIXO 0', 'MÉDIO 1, BAIXO 0') }));
-  await assert.rejects(fazerMerge(medio.gh, { numero: 50, headVisto: 'h1' }), /MÉDIO/);
+  await assert.rejects(fazerMerge(medio.gh, { numero: 50, headVisto: 'aaaa111' }), /MÉDIO/);
   const bloq = falso(rotasMerge({ bloqueios: [{ user: DONO, title: 'Robô: bloqueio — x [raia 1]', number: 9 }] }));
-  await assert.rejects(fazerMerge(bloq.gh, { numero: 50, headVisto: 'h1' }), /bloqueio/);
+  await assert.rejects(fazerMerge(bloq.gh, { numero: 50, headVisto: 'aaaa111' }), /bloqueio/);
   const bloqSemMarca = falso(rotasMerge({ bloqueios: [{ user: DONO, title: 'Robô: bloqueio — vale para todas', number: 10 }] }));
-  await assert.rejects(fazerMerge(bloqSemMarca.gh, { numero: 50, headVisto: 'h1' }), /bloqueio/);
+  await assert.rejects(fazerMerge(bloqSemMarca.gh, { numero: 50, headVisto: 'aaaa111' }), /bloqueio/);
   const bloqOutra = falso(rotasMerge({ bloqueios: [{ user: DONO, title: 'Robô: bloqueio — x [raia 2]', number: 11 }] }));
-  await fazerMerge(bloqOutra.gh, { numero: 50, headVisto: 'h1' }); // bloqueio de OUTRA raia não trava esta
+  await fazerMerge(bloqOutra.gh, { numero: 50, headVisto: 'aaaa111' }); // bloqueio de OUTRA raia não trava esta
   for (const x of [semSonar, semVeredito, medio, bloq, bloqSemMarca]) assert.ok(!x.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge');
 
   // Repo público: PR de fork com nome de branch de robô, branch que não é de trabalho, e pedido sem head.
   const fork = falso(rotasMerge({ origem: 'atacante/Oria-Digital' }));
-  await assert.rejects(fazerMerge(fork.gh, { numero: 50, headVisto: 'h1' }), /não vem deste repositório/);
+  await assert.rejects(fazerMerge(fork.gh, { numero: 50, headVisto: 'aaaa111' }), /não vem deste repositório/);
   const outra = falso(rotasMerge({ ref: 'claude/robo-merge-automatico-ligado' }));
-  await assert.rejects(fazerMerge(outra.gh, { numero: 50, headVisto: 'h1' }), /branch de trabalho/);
+  await assert.rejects(fazerMerge(outra.gh, { numero: 50, headVisto: 'aaaa111' }), /branch de trabalho/);
   const semHead = falso(rotasMerge());
   await assert.rejects(fazerMerge(semHead.gh, { numero: 50 }), /Falta o commit/);
   for (const x of [fork, outra, semHead]) assert.ok(!x.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge');
+});
+
+// Revisor de segurança, 4º ciclo (ALTO): o veredito na descrição não muda quando o head muda.
+// (MÉDIO): fundido o PR de outra raia, este não rodou junto com a main nova.
+test('merge: só o head revisado (ou ele + só o quadro) e só sem a main ter andado', async () => {
+  const cmp = (status, files) => ({ status: 200, body: { status, ahead_by: 1, behind_by: 0, files } });
+  const corpoR = (sha) => VEREDITO.replace('Revisado: aaaa111', `Revisado: ${sha}`);
+  const quadroDepois = falso(rotasMerge({ head: 'bbbb222', corpo: corpoR('aaaaaaa1'), extra: { 'GET compare/aaaaaaa1...bbbb222': cmp('ahead', [{ filename: '.claude/robo/raias/2/QUADRO.md' }, { filename: '.claude/robo/QUADRO.md' }]) } }));
+  await fazerMerge(quadroDepois.gh, { numero: 50, headVisto: 'bbbb222' });
+  assert.deepEqual(quadroDepois.chamadas.at(-1).corpo, { merge_method: 'merge', sha: 'bbbb222' }, 'depois da revisão, só o quadro: pode');
+
+  const codigoDepois = falso(rotasMerge({ head: 'bbbb222', corpo: corpoR('aaaaaaa1'), extra: { 'GET compare/aaaaaaa1...bbbb222': cmp('ahead', [{ filename: '.claude/robo/QUADRO.md' }, { filename: 'painel/lib/acoes.mjs' }]) } }));
+  await assert.rejects(fazerMerge(codigoDepois.gh, { numero: 50, headVisto: 'bbbb222' }), /head mudou depois da revisão/);
+  const renomeado = falso(rotasMerge({ head: 'bbbb222', corpo: corpoR('aaaaaaa1'), extra: { 'GET compare/aaaaaaa1...bbbb222': cmp('ahead', [{ filename: '.claude/robo/QUADRO.md', previous_filename: 'painel/lib/acoes.mjs' }]) } }));
+  await assert.rejects(fazerMerge(renomeado.gh, { numero: 50, headVisto: 'bbbb222' }), /head mudou/, 'renomear código para o quadro apaga código: não é "só o quadro"');
+  const divergiu = falso(rotasMerge({ head: 'bbbb222', corpo: corpoR('aaaaaaa1'), extra: { 'GET compare/aaaaaaa1...bbbb222': cmp('diverged', []) } }));
+  await assert.rejects(fazerMerge(divergiu.gh, { numero: 50, headVisto: 'bbbb222' }), /head mudou/);
+  const shaSumiu = falso(rotasMerge({ head: 'bbbb222', corpo: corpoR('aaaaaaa1') }));
+  await assert.rejects(fazerMerge(shaSumiu.gh, { numero: 50, headVisto: 'bbbb222' }), /head mudou/, 'SHA revisado que o GitHub não conhece (404) não vale');
+  const semLinha = falso(rotasMerge({ corpo: VEREDITO.replace('Revisado: aaaa111', '') }));
+  await assert.rejects(fazerMerge(semLinha.gh, { numero: 50, headVisto: 'aaaa111' }), /Revisado:/);
+  const atras = falso(rotasMerge({ atras: 2 }));
+  await assert.rejects(fazerMerge(atras.gh, { numero: 50, headVisto: 'aaaa111' }), /main andou 2/);
+  for (const x of [codigoDepois, renomeado, divergiu, shaSumiu, semLinha, atras]) assert.ok(!x.chamadas.some((c) => c.chave.startsWith('PUT')), 'sem merge');
+  // Os jobs vêm do suites.yml do PRÓPRIO head: um PR que acrescenta um job é julgado por ele.
+  assert.ok(quadroDepois.chamadas.some((c) => c.chave === 'GET contents/.github/workflows/suites.yml?ref=bbbb222'));
 });
 
 // ---------- acesso ----------

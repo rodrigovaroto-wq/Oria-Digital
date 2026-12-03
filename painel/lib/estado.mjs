@@ -9,7 +9,7 @@
 
 import { AGENTES, INTEGRADOR, VIVO_MIN, PLANO, FASE_A, DONO, ROBO_LE_COMANDOS, ROBO_GRAVA_ACAO } from './config.mjs';
 import { itensDoPlano, itensFaseA, montarFases } from './plano.mjs';
-import { jobsDoSuites, prontoParaMerge } from './regras.mjs';
+import { avaliarMerge } from './regras.mjs';
 
 const minutosDesde = (iso, agora) => Math.max(0, Math.round((agora - Date.parse(iso)) / 60000));
 
@@ -127,10 +127,6 @@ export async function montarEstado(gh, agora = Date.now()) {
     erros.push(`Quadro compartilhado: ${quadroMain?.erro ?? 'arquivo .claude/robo/QUADRO.md não encontrado na main'}`);
   }
 
-  // Os jobs do CI exigidos pelo nome (regras.mjs). Ilegível → nenhum PR fica "pronto".
-  const suites = await seguro(() => gh.arquivo('.github/workflows/suites.yml'));
-  const exigidos = typeof suites === 'string' ? jobsDoSuites(suites) : null;
-  if (!exigidos?.length) erros.push(`Lista de jobs do CI: ${suites?.erro ?? 'suites.yml sem jobs legíveis'}`);
   const bloqueiosPorMarca = {};
   for (const i of (lista ?? []).filter((x) => x.state === 'open' && tipoDaIssue(x.title) === 'bloqueio')) {
     const m = marcaDoTitulo(i.title); bloqueiosPorMarca[m] = (bloqueiosPorMarca[m] ?? 0) + 1;
@@ -141,7 +137,7 @@ export async function montarEstado(gh, agora = Date.now()) {
   const fontes = { issues: !issues.erro, prs: !prs.erro, branches: !branches.erro };
   const agentes = [];
   for (const a of [...AGENTES, INTEGRADOR]) {
-    agentes.push(await montarAgente(gh, a, { reservas, prs, branches, agora, fontes, exigidos, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) + semMarca }));
+    agentes.push(await montarAgente(gh, a, { reservas, prs, branches, agora, fontes, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) + semMarca }));
   }
 
   const comentariosDe = async (n) => seguro(() => gh.get(`issues/${n}/comments?per_page=100`));
@@ -226,7 +222,7 @@ export function filaDoDono(quadro) {
   return itens;
 }
 
-async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes, exigidos, bloqueios }) {
+async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes, bloqueios }) {
   const ag = { id: a.id, nome: a.nome, raia: a.raia ?? null, agenda: a.agenda, semLeitura: [] };
   if (!fontes.issues) ag.semLeitura.push('tarefa');
   if (!fontes.prs) ag.semLeitura.push('PR');
@@ -299,20 +295,20 @@ async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes, exi
   const pr = Array.isArray(prs) ? prs.find((p) => ag.branch && p.head.ref === ag.branch && p.head.repo?.full_name === p.base.repo?.full_name) : null;
   if (pr) {
     const det = await seguro(() => gh.get(`pulls/${pr.number}`));
-    const runs = await seguro(() => gh.get(`commits/${pr.head.sha}/check-runs?per_page=100`));
-    const st = await seguro(() => gh.get(`commits/${pr.head.sha}/status`));
-    const checks = runs.erro ? { erro: runs.erro } : runs.check_runs.map((c) => ({
+    // A mesma avaliação do botão (regras.mjs): CI pelo nome no head, vereditos, head revisado, main.
+    // Bloqueios ilegíveis (issues falharam) contam como 1: não dá para afirmar que não há.
+    const av = det.erro ? det : await seguro(() => avaliarMerge(gh, { pr: det, bloqueiosAbertos: bloqueios ?? 1 }));
+    const checks = av.erro ? { erro: av.erro } : av.checkRuns.map((c) => ({
       nome: c.name, estado: c.status !== 'completed' ? 'rodando' : c.conclusion === 'success' ? 'ok' : (c.conclusion === 'skipped' || c.conclusion === 'neutral') ? 'pulado' : 'falhou',
     }));
-    // Falha na leitura do PR ou do status não pode virar "em andamento" calado.
-    if (det.erro || st.erro || runs.erro) ag.semLeitura.push('detalhe do PR');
-    // Bloqueios ilegíveis (issues falharam) contam como 1: não dá para afirmar que não há.
-    const avaliacao = (det.erro || runs.erro || st.erro) ? { ok: false, motivos: ['sem leitura do detalhe do PR'] }
-      : prontoParaMerge({ checkRuns: runs.check_runs, statusCombinado: st.state, mergeable: det.mergeable, corpo: det.body, bloqueiosAbertos: bloqueios ?? 1, exigidos });
+    // Falha na leitura não pode virar "em andamento" calado.
+    if (av.erro) ag.semLeitura.push('detalhe do PR');
+    const avaliacao = av.erro ? { ok: false, motivos: ['sem leitura do detalhe do PR'] } : av;
+    const st = { state: av.erro ? null : av.statusCombinado };
     ag.pr = {
       numero: pr.number, titulo: pr.title, head: pr.head.sha, atualizado: pr.updated_at,
       mergeable: det.erro ? null : det.mergeable,
-      checks, statusCombinado: st.erro ? null : st.state,
+      checks, statusCombinado: st.state,
       pronto: avaliacao.ok, faltaParaMerge: avaliacao.motivos,
       aComMao: comMao(pr.body),
     };
