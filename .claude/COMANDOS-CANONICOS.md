@@ -39,6 +39,7 @@ node --test 'Leitor/test/*.test.mjs'          # o leitor de arquivos oficiais (F
 node --test '.claude/hooks/test/*.test.mjs'   # os hooks do agente também têm suíte, e ela é portão
 bash .claude/robo/testar-checkpoint.sh        # o checkpoint do robô: raias, foto, restauração, reserva
 node --test 'painel/test/*.test.mjs'          # o painel do dono: leitura, resposta, comando e merge, contra um GitHub falso
+node --test .claude/robo/verificar-robo.test.mjs && node .claude/robo/verificar-robo.mjs   # a prosa do robô: modos, passos e horários batem
 node --test 'Supabase/test/*.test.mjs'       # a tradução de "não perguntei a produção" em veredito
 ./portal/node_modules/.bin/tsx portal/scripts/verificar-export.mts
 ./portal/node_modules/.bin/tsx portal/scripts/verificar-apresentacao.mts

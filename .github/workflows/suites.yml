@@ -226,6 +226,16 @@ jobs:
       - name: Painel do dono — GitHub falso
         run: node --test 'painel/test/*.test.mjs'
 
+      # O robô executa PROSA: modo do checkpoint.sh citado errado, "passo N.M" que não existe ou
+      # horário mudado num só dos 5 lugares (painel, PROMPTS, /turno, fechamento, ficha) só
+      # apareceria no turno, sem ninguém olhando. Medido em 03/12/2026: na 1ª passada acusou 1
+      # referência ambígua real ("passo 4.2 de lá"); cada uma das 7 checagens, desligada, reprova
+      # 1 ou 2 dos 5 testes.
+      - name: Prosa do robô — modos, passos e horários batem
+        run: |
+          node --test .claude/robo/verificar-robo.test.mjs
+          node .claude/robo/verificar-robo.mjs
+
       - name: Geradores de workflow — e o gerado tem de ser igual ao commitado
         run: |
           node N8N/build-workflow.mjs
