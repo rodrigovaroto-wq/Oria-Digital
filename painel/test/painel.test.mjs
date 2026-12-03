@@ -503,7 +503,7 @@ test('comentários: 100 ou mais = "sem leitura" sem gastar chamada; página chei
   assert.equal(c.estado, 'semleitura');
   assert.match(c.erro, /150 comentários/);
   const p = e.pendencias.find((x) => x.numero === 330);
-  assert.equal(p.aguardando, null, 'sem leitura não é "aguardando o dono" nem "respondido"');
+  assert.equal(p.aguardando, null, 'nem esperando o dono nem respondido: null; a tela conta como pendência e mostra o chip "Sem leitura"');
   assert.ok(p.conversa.erro);
 
   // Contagem 2, mas a página volta cheia (cresceu entre a lista e a leitura): 1 chamada, "sem leitura".
@@ -516,22 +516,62 @@ test('comentários: 100 ou mais = "sem leitura" sem gastar chamada; página chei
   assert.equal(e2.pendencias.find((x) => x.numero === 330).conversa.at(-1).texto, '[robô] segui para outro item');
 });
 
-// Revisores, 8º ciclo (MÉDIO): cada volta à janela recarregava, por cima da carga de 60 s.
-test('tela: no máximo 1 carga automática por minuto por aba, venha de onde vier', () => {
-  const html = ler('painel/index.html');
-  const bloco = /\/\/ <recarga>[^\n]*\n([\s\S]*?)\/\/ <\/recarga>/.exec(html)?.[1];
+// O código real da tela, sem navegador: o bloco <recarga> de index.html (carregar() inteiro, o freio
+// e os ouvintes) roda com um GitHub/DOM mínimo. Revisor de segurança, 9º ciclo (MÉDIO): a 1ª versão
+// deste teste trazia um carregar() falso, e apagar `ultimaCarga = Date.now()` do real passava verde.
+function telaReal() {
+  const bloco = /\/\/ <recarga>[^\n]*\n([\s\S]*?)\/\/ <\/recarga>/.exec(ler('painel/index.html'))?.[1];
   assert.ok(bloco, 'bloco <recarga> presente em index.html');
-  const ouvintes = {}; let tique = null;
-  let t = 0, cargas = 0;
-  const rodar = new Function('addEventListener', 'document', 'Date', 'setInterval', 'contar',
-    `let ultimaCarga = 0; function carregar() { contar(); ultimaCarga = Date.now(); }\n${bloco}`);
-  const doc = { hidden: false, addEventListener: (ev, fn) => { ouvintes[ev] = fn; } };
-  rodar((ev, fn) => { ouvintes[ev] = fn; }, doc, { now: () => t }, (fn, ms) => { tique = { fn, ms }; }, () => cargas++);
-  t = 100_000; ouvintes.focus(); assert.equal(cargas, 1, '1ª volta carrega');
-  t += 10_000; ouvintes.focus(); ouvintes.visibilitychange(); assert.equal(cargas, 1, 'voltas 10 s depois não carregam');
+  const tela = { t: 0, pedidos: 0, ouvintes: {}, tique: null, pendente: [] , imediato: true };
+  const doc = { hidden: false, addEventListener: (ev, fn) => { tela.ouvintes[ev] = fn; } };
+  const el = () => ({ hidden: true, textContent: '', style: {}, insertAdjacentHTML() {} });
+  const api = () => { tela.pedidos++; return tela.imediato ? Promise.resolve({ agora: '2026-12-03T16:00:00Z' }) : new Promise((r) => tela.pendente.push(r)); };
+  const rodar = new Function('addEventListener', 'document', 'Date', 'setInterval', 'api', '$', 'lateral', 'desenhar', 'horaSP', 'erroBox', 'esc',
+    `let estado = null;\n${bloco}\nreturn { carregar };`);
+  const f = rodar((ev, fn) => { tela.ouvintes[ev] = fn; }, doc, { now: () => tela.t }, (fn, ms) => { tela.tique = { fn, ms }; }, api, el, () => {}, () => {}, () => '', () => '', (x) => x);
+  return { tela, doc, carregar: f.carregar };
+}
+const assentar = () => new Promise((r) => setImmediate(r));
+
+// Revisores, 8º ciclo (MÉDIO): cada volta à janela recarregava, por cima da carga de 60 s.
+test('tela: no máximo 1 carga automática por minuto por aba, venha de onde vier', async () => {
+  const { tela, doc } = telaReal();
+  tela.t = 100_000; tela.ouvintes.focus(); await assentar(); assert.equal(tela.pedidos, 1, '1ª volta carrega');
+  tela.t += 10_000; tela.ouvintes.focus(); tela.ouvintes.visibilitychange(); await assentar();
+  assert.equal(tela.pedidos, 1, 'voltas 10 s depois não carregam');
   // Uma hora alternando de janela a cada 7 s, com o relógio de 5 s rodando: no máximo 60 cargas.
-  const fim = t + 3_600_000; cargas = 0;
-  for (let s = t; s <= fim; s += 1000) { t = s; if (s % tique.ms === 0) tique.fn(); if (s % 7000 === 0) ouvintes.focus(); }
-  assert.ok(cargas <= 61 && cargas >= 59, `cargas numa hora: ${cargas}`);
-  doc.hidden = true; const antes = cargas; t += 120_000; ouvintes.visibilitychange(); assert.equal(cargas, antes, 'aba escondendo não carrega');
+  const fim = tela.t + 3_600_000; tela.pedidos = 0;
+  for (let s = tela.t; s <= fim; s += 1000) {
+    tela.t = s;
+    if (s % tela.tique.ms === 0) tela.tique.fn();
+    if (s % 7000 === 0) tela.ouvintes.focus();
+    await assentar();
+  }
+  assert.ok(tela.pedidos <= 61 && tela.pedidos >= 59, `cargas numa hora: ${tela.pedidos}`);
+  doc.hidden = true; const antes = tela.pedidos; tela.t += 120_000; tela.ouvintes.visibilitychange(); tela.tique.fn(); await assentar();
+  assert.equal(tela.pedidos, antes, 'aba escondida não carrega');
+});
+
+// Revisores, 9º ciclo (BAIXO): a recarga pedida por responder/comandar/merge morria no
+// "carregando" se uma carga automática estava no meio, e o PR fundido seguia "Pronto" por até 60 s.
+test('tela: ação do dono durante uma carga roda outra carga ao fim; evento automático não', async () => {
+  const { tela, carregar } = telaReal();
+  tela.imediato = false; tela.t = 100_000;
+  carregar(); assert.equal(tela.pedidos, 1);
+  tela.ouvintes.focus(); carregar(true); assert.equal(tela.pedidos, 1, 'nada em paralelo');
+  tela.pendente.shift()({ agora: '2026-12-03T16:00:00Z' }); await assentar();
+  assert.equal(tela.pedidos, 2, 'a carga pedida pela ação roda depois da que estava no meio');
+  tela.pendente.shift()({ agora: '2026-12-03T16:00:01Z' }); await assentar();
+  assert.equal(tela.pedidos, 2, 'o focus durante a carga não vira carga extra');
+});
+
+// Revisor de fidelidade, 9º ciclo (BAIXO): pendência com conversa ilegível parecia pendência comum.
+test('tela: pendência com conversa ilegível leva o chip "Sem leitura"', () => {
+  const html = ler('painel/index.html');
+  const bloco = /\/\/ <chips>[^\n]*\n([\s\S]*?)\/\/ <\/chips>/.exec(html)?.[1];
+  const chipLeitura = new Function(`${bloco}\nreturn chipLeitura;`)();
+  assert.match(chipLeitura({ conversa: { erro: '150 comentários' } }), /Sem leitura/);
+  assert.equal(chipLeitura({ conversa: [] }), '');
+  assert.equal(chipLeitura({ tipo: 'producao' }), '');
+  assert.equal((html.match(/\$\{chipLeitura\(p\)\}/g) ?? []).length, 2, 'na Visão geral e na página Pendências');
 });

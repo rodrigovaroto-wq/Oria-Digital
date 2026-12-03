@@ -282,6 +282,10 @@ details summary{cursor:pointer;color:var(--muted);font-size:.88rem}
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ACOES = { criando: ["Criando", "c-next"], revisando: ["Revisando", "c-work"], corrigindo: ["Corrigindo", "c-bad"], registrando: ["Registrando", "c-ok"] };
+// <chips> Pendência com a conversa ilegível (100+ comentários, ou falha do GitHub): o chip diz isso
+// no cabeçalho, como no comando. Sem ele, parecia uma pendência comum (revisor de fidelidade, 9º ciclo).
+function chipLeitura(p) { return p.conversa?.erro ? `<span class="chip c-bad">Sem leitura</span>` : ""; }
+// </chips>
 const TIPOS = { pergunta: ["Pergunta", "c-work"], bloqueio: ["Bloqueio", "c-bad"], alerta: ["Alerta", "c-bad"], aprovar: ["Aprovar", "c-ok"], producao: ["Produção", "c-next"] };
 let estado = null, abertos = new Set(["primeira"]);
 
@@ -390,7 +394,7 @@ function paginaGeral() {
       ${trabalho(a)}</a>`).join("")}</div>
     <div class="cols2">
       <div class="block"><div class="bt"><h2>Precisa de você</h2><a class="btn" href="#pendencias">Abrir todas</a></div>
-        <div class="rows">${pend.length ? pend.map((p) => `<div class="r"><span class="chip ${TIPOS[p.tipo][1]}">${TIPOS[p.tipo][0]}</span><div class="grow"><div class="t">${esc(p.titulo)}</div><div class="s">${esc(p.agente)}${p.quando ? `, ${quando(p.quando)}` : ""}</div></div></div>`).join("") : `<p class="empty">Nada esperando você.</p>`}</div></div>
+        <div class="rows">${pend.length ? pend.map((p) => `<div class="r"><span class="chip ${TIPOS[p.tipo][1]}">${TIPOS[p.tipo][0]}</span>${chipLeitura(p)}<div class="grow"><div class="t">${esc(p.titulo)}</div><div class="s">${esc(p.agente)}${p.quando ? `, ${quando(p.quando)}` : ""}</div></div></div>`).join("") : `<p class="empty">Nada esperando você.</p>`}</div></div>
       <a class="block" href="#plano" style="text-decoration:none;color:inherit">
         <div class="bt"><h2>Plano de execução</h2><div class="keys"><span><i class="sw" style="background:var(--ok)"></i>feito</span><span><i class="sw" style="background:var(--work)"></i>agora</span></div></div>
         ${plano.erro ? erroBox(plano.erro) : `<div class="map">${plano.filter((f) => f.total).map((f) => `<div class="mrow ${f.andamento ? "now" : f.feitos === f.total ? "done" : ""}"><span class="mcode">Fase ${esc(f.id)}</span><div class="mtrack"><i class="f" style="width:${f.pct}%"></i><i class="a" style="width:${f.pctAndamento}%"></i></div><span class="mpct">${f.pct}%</span></div>`).join("")}</div>`}
@@ -432,7 +436,7 @@ function paginaPendencias() {
     else corpo = `<div class="q-body">${md(p.corpo)}</div>${conversa ? `<div><h4>Conversa</h4><div class="thread">${conversa}</div></div>` : ""}
       <div><h4>Sua resposta</h4><textarea id="t-${id}" placeholder="Livre: uma letra, uma combinação, um comentário ou outra alternativa."></textarea>
       <div class="row" style="margin-top:8px"><button class="btn primary" data-responder="${p.numero}" data-campo="t-${id}">Responder</button></div></div>`;
-    return `<div class="q"><button class="q-h" aria-expanded="${aberto}" data-abre="${id}"><span class="chip ${TIPOS[p.tipo][1]}">${TIPOS[p.tipo][0]}</span><span class="grow"><b>${esc(p.titulo)}</b><span class="faint small" style="display:block">${esc(p.agente)}${p.quando ? `, ${quando(p.quando)}` : ""}${p.aguardando === false ? ". Você já respondeu; o robô lê no próximo turno." : ""}</span></span></button>
+    return `<div class="q"><button class="q-h" aria-expanded="${aberto}" data-abre="${id}"><span class="chip ${TIPOS[p.tipo][1]}">${TIPOS[p.tipo][0]}</span>${chipLeitura(p)}<span class="grow"><b>${esc(p.titulo)}</b><span class="faint small" style="display:block">${esc(p.agente)}${p.quando ? `, ${quando(p.quando)}` : ""}${p.aguardando === false ? ". Você já respondeu; o robô lê no próximo turno." : ""}</span></span></button>
       <div class="q-b" ${aberto ? "" : "hidden"}>${corpo}</div></div>`;
   }).join("");
   return `<section class="page"><div class="page-h"><h1>Pendências</h1></div>${topoErros()}
@@ -531,12 +535,21 @@ function lateral() {
   $("#upd").style.color = "";
 }
 
+// <recarga> Do início deste bloco até o fim dele, o teste "tela: no máximo 1 carga automática" roda
+// o código real. Uma regra só para a carga automática: carrega se a última começou há 60 s ou
+// mais, conferido a cada 5 s, ao voltar para a janela e ao mostrar a aba. Antes, cada volta ao
+// navegador custava uma carga inteira (até 49 chamadas com as 4 raias ativas, medido em 03/12/2026)
+// por cima da de 60 s; agora o teto é 60 cargas por hora por aba, e a cota de 5.000/h é do dono,
+// dividida com os robôs. Carga pedida por ação do dono (responder, comandar, merge) não passa pelo
+// freio e, se cair durante outra carga, roda de novo quando ela acabar: senão a tela mostrava o PR
+// já fundido como "Pronto para aprovar" por até 60 s (revisores, 9º ciclo).
 // Falha de atualização depois da 1ª carga não pode deixar a tela velha parecer atual (regra 7):
 // a faixa vermelha diz desde quando os dados são velhos.
-let falhaDesde = null, carregando = false, pedido = 0, ultimaCarga = 0;  // ultimaCarga: freio em <recarga>
-async function carregar() {
+let falhaDesde = null, carregando = false, pedido = 0, ultimaCarga = 0, deNovo = false;
+async function carregar(doDono = false) {
   if (document.hidden && estado) return;   // aba escondida não gasta a cota do token
-  if (carregando) return;                  // focus e visibilitychange chegam juntos: uma carga só
+  // focus e visibilitychange chegam juntos: uma carga só. A do dono espera a atual e roda depois.
+  if (carregando) { if (doDono) deNovo = true; return; }
   carregando = true;
   ultimaCarga = Date.now();
   const meu = ++pedido;
@@ -553,7 +566,10 @@ async function carregar() {
     desenhar();
     const p = $("#conteudo .page");
     if (p) p.insertAdjacentHTML("afterbegin", `<div class="errbox">Não consegui atualizar (${esc(e.message)}). Os dados abaixo são de ${horaSP(new Date(estado.agora))} e podem estar velhos.</div>`);
-  } finally { carregando = false; }
+  } finally {
+    carregando = false;
+    if (deNovo) { deNovo = false; carregar(true); }
+  }
 }
 
 document.addEventListener("click", async (e) => {
@@ -563,29 +579,24 @@ document.addEventListener("click", async (e) => {
   if (t.dataset.responder) {
     const campo = $("#" + t.dataset.campo); if (!campo.value.trim()) { toast("Escreva a resposta antes de enviar"); return; }
     t.disabled = true;
-    try { await api("responder", { numero: Number(t.dataset.responder), texto: campo.value }); campo.value = ""; toast("Resposta enviada. O robô lê no próximo turno."); carregar(); }
+    try { await api("responder", { numero: Number(t.dataset.responder), texto: campo.value }); campo.value = ""; toast("Resposta enviada. O robô lê no próximo turno."); carregar(true); }
     catch (err) { toast(err.message); } finally { t.disabled = false; } return;
   }
   if (t.id === "cenviar") {
     const txt = $("#ctexto"); if (!txt.value.trim()) { toast("Escreva o comando antes de enviar"); return; }
     t.disabled = true;
-    try { await api("comando", { agente: $("#cpara").value, texto: txt.value }); txt.value = ""; toast("Comando enviado"); carregar(); }
+    try { await api("comando", { agente: $("#cpara").value, texto: txt.value }); txt.value = ""; toast("Comando enviado"); carregar(true); }
     catch (err) { toast(err.message); } finally { t.disabled = false; } return;
   }
   if (t.hasAttribute("data-abrir-merge")) { $("#cmerge").hidden = false; $("#pmerge").focus(); return; }
   if (t.hasAttribute("data-fechar-merge")) { $("#cmerge").hidden = true; return; }
   if (t.dataset.merge) {
     t.disabled = true;
-    try { await api("merge", { numero: Number(t.dataset.merge), head: t.dataset.head, senha: $("#pmerge").value }); $("#pmerge").value = ""; toast("Merge feito"); carregar(); }
+    try { await api("merge", { numero: Number(t.dataset.merge), head: t.dataset.head, senha: $("#pmerge").value }); $("#pmerge").value = ""; toast("Merge feito"); carregar(true); }
     catch (err) { toast(err.message); } finally { t.disabled = false; }
   }
 });
 addEventListener("hashchange", () => { scrollTo(0, 0); desenhar(); });
-// <recarga> Uma regra só para a carga automática: carrega se a última começou há 60 s ou mais,
-// conferido a cada 5 s, ao voltar para a janela e ao mostrar a aba. Antes, cada volta ao navegador
-// custava uma carga inteira (até 49 chamadas com as 4 raias ativas, medido em 03/12/2026) por cima
-// da de 60 s; agora o teto é 60 cargas por hora por aba, e a cota de 5.000/h é do dono, dividida
-// com os robôs. Carga pedida por ação do dono (responder, comandar, merge) não passa por aqui.
 function talvezCarregar() { if (Date.now() - ultimaCarga >= 60000) carregar(); }
 addEventListener("focus", talvezCarregar);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) talvezCarregar(); });
