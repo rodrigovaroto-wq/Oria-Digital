@@ -10,7 +10,8 @@
 Merge automático: LIGADO
 
 <!-- LIGADO por decisão do dono em 02/12/2026, na sessão que montou as três raias (PR #323): o
-     fechamento funde sozinho com CI verde e zero achados dos revisores, e o integrador funde um
+     fechamento funde sozinho com CI verde e os revisores sem CRÍTICO, ALTO ou MÉDIO e com no
+     máximo 2 BAIXO (critério do dono, 02/12/2026), e o integrador funde um
      PR por vez no SHA atual. Antes disso, primeiros dias supervisionados: o fechamento parava no
      PR verde e o dono fazia o merge. Para ligar, troque a linha acima por exatamente
      "Merge automático: LIGADO" — é o que o passo 5.3 do /fechamento-do-dia e o passo 5 do
@@ -39,10 +40,11 @@ Nenhuma.
      Seção COMPARTILHADA: as três raias escrevem aqui, uma linha por item, terminada pela marca
      da raia. Num conflito de merge, mantenha as linhas dos dois lados. -->
 
-- [ ] 2026-12-02 — Vercel: conferir que um push em `claude/robo-salvo-2` NÃO gera Preview. O painel
-      ignora só `claude/robo-salvo`; `portal/vercel.json` (`ignoreCommand`, padrão
-      `claude/robo-salvo*`) deve cobrir os outros espelhos, mas só vale depois do merge e ainda
-      não foi visto na Vercel. Marcar `[x]` com o status do commit conferido.
+- [x] 2026-12-02 — Vercel: um push em `claude/robo-salvo-2` NÃO gera Preview. Conferido depois do
+      merge do #323: o commit de foto 0a276a6 voltou com o status "Canceled by Ignored Build
+      Step" (`portal/vercel.json`, padrão `claude/robo-salvo*`).
+- [ ] 2026-12-02 — Conta pessoal: colar nas 3 tarefas da raia 1 os prompts novos de
+      `.claude/robo/PROMPTS-DAS-TAREFAS.md` (autorizam fechar as issues do robô). [raia 1]
 - [ ] 2026-12-02 — GitHub, Branches: apagar `claude/robo-teste-proxy`, que sobrou de um teste
       e o proxy não deixa apagar daqui. O robô já a ignora; é só limpeza.
 

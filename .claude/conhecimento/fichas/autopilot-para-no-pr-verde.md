@@ -17,7 +17,7 @@ PR, e a limpeza depois do merge.
 
 Decisões que uma sessão futura não deve "melhorar":
 
-- **O merge é do dono** (única exceção: o robô agendado, `/fechamento-do-dia`, com zero achados — ficha `robo-em-turnos`). O autopilot para em "PR verde, pronto para merge" e só faz merge e
+- **O merge é do dono** (única exceção: o robô agendado, `/fechamento-do-dia`, sem CRÍTICO, ALTO ou MÉDIO e com no máximo 2 BAIXO — ficha `robo-em-turnos`). O autopilot para em "PR verde, pronto para merge" e só faz merge e
   limpeza quando o dono manda, na conversa — nunca por CI verde ou aprovação no GitHub.
 - **Revisão em até 3 ciclos**, parando antes quando nenhum CRÍTICO/ALTO sobrevive. Não 3 a 5:
   o painel de 5 revisores foi cortado para 2 em 16/09/2026 porque repetiam achados.

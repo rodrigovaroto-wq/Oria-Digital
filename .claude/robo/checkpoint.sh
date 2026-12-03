@@ -13,6 +13,7 @@
 #   bash .claude/robo/checkpoint.sh <branch> fora        arquivos mudados fora das reservas da raia
 #   bash .claude/robo/checkpoint.sh <raia>   colisao N [todas]  a reserva #N bate em reserva mais antiga (ou em qualquer outra)?
 #   bash .claude/robo/checkpoint.sh <raia>   perguntas   perguntas e bloqueios abertos do robô (paginados)
+#   bash .claude/robo/checkpoint.sh <branch> classificar de que reserva da raia é a fatia na árvore (CANCELADA, ITEM, FORA…)
 #   bash .claude/robo/checkpoint.sh <raia>   reservas    as reservas abertas de todas as raias (paginadas)
 #   bash .claude/robo/checkpoint.sh <raia>   fatias N    quais fatias da reserva #N têm commit vivo (Reserva: #N fatia K)
 #   bash .claude/robo/checkpoint.sh <branch> guardar N   a fatia parada por FORA vai para claude/robo-salvo-bloqueio-N
@@ -101,7 +102,7 @@ case "$raia" in
      quadro=-; marca='[integrador]' ;;
 esac
 case "$modo" in
-  uma|laco|restaurar|fora|guardar)
+  uma|laco|restaurar|fora|guardar|classificar)
     [ "$branch" != - ] || parou "o modo $modo precisa da branch de trabalho, não do seletor '$alvo'" 2 ;;
 esac
 
@@ -154,6 +155,36 @@ so_linha_da_migration() {
   ! printf '%s\n' "$d" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vq 'Migration mais nova'
 }
 
+# Há fatia da reserva #N (de <marca>) numa branch de trabalho da raia dona, fora da main?
+# 0 = sim, segura; 1 = não, livre; 2 = não deu para conferir (gh, fetch ou origin/main falhando),
+# com aviso no stderr. Quem chama decide o lado seguro: o colisao segura; o fora para (exit 7),
+# porque para ele "segura" quer dizer "cobre", e a dúvida viraria aceitação. Casa qualquer
+# commit "Reserva: #N <algo>" — fatia, parcial ou correção: o parcial do 0.7 (B) também é
+# trabalho do item a caminho (revisor, verificação 4 do classificar). O aviso no stderr existe porque o motivo não pode virar "colisão" calado
+# (revisor, verificação final dos ajustes). Cache por reserva: a descartada fica aberta para
+# sempre, e uma chamada ao gh por caminho multiplicava o risco de limite de uso.
+declare -A A_CAMINHO=()
+descartada_a_caminho() {
+  local rn="$1" rm="$2" re refs r
+  [ -n "${A_CAMINHO[$rn]:-}" ] && return "${A_CAMINHO[$rn]}"
+  A_CAMINHO[$rn]=0
+  case "$rm" in
+    '[raia 1]') re="^claude/robo-$data_re\$" ;;
+    '[raia 2]'|'[raia 3]') re="^claude/robo-${rm:6:1}-$data_re\$" ;;
+    *) echo "CHECKPOINT AVISO: reserva #$rn com marca $rm — tratada como presa" >&2; A_CAMINHO[$rn]=2; return 2 ;;
+  esac
+  git rev-parse -q --verify origin/main >/dev/null || { echo "CHECKPOINT AVISO: sem origin/main — reserva descartada #$rn tratada como presa" >&2; A_CAMINHO[$rn]=2; return 2; }
+  refs="$(gh api "repos/$repo/git/matching-refs/heads/claude/robo-" --jq '.[].ref')" \
+    || { echo "CHECKPOINT AVISO: gh falhou ao listar branches — reserva descartada #$rn tratada como presa (erro, não colisão)" >&2; A_CAMINHO[$rn]=2; return 2; }
+  for r in $(printf '%s\n' "$refs" | sed 's#^refs/heads/##' | grep -E "$re"); do
+    git fetch -q origin "refs/heads/$r" 2>/dev/null \
+      || { echo "CHECKPOINT AVISO: fetch de $r falhou — reserva descartada #$rn tratada como presa (erro, não colisão)" >&2; A_CAMINHO[$rn]=2; return 2; }
+    git log --format=%H -F --grep="Reserva: #$rn " origin/main..FETCH_HEAD | grep -q . && return 0
+  done
+  A_CAMINHO[$rn]=1
+  return 1
+}
+
 # Dois caminhos da reserva se sobrepõem se são iguais ou se um é pasta (termina em /) que
 # contém o outro. Comparação literal: "$a"* entre aspas não expande glob.
 sobrepoe() {
@@ -178,6 +209,18 @@ SEM='<sem-lista>'
 # perdia as MAIS ANTIGAS — reservas que ganham o desempate, bloqueios que travam o merge (revisor,
 # ciclos 1 e 2 das raias). Teto explícito de 10 páginas (1.000 abertos): acima, para.
 issues_abertas() {
+  # Duas leituras completas iguais, até 3 tentativas: a paginação não é atômica, e uma issue
+  # fechada entre a página 1 e a 2 empurra a de número 101 para fora das duas (revisor, ciclo 3).
+  local a b t
+  a="$(issues_uma_vez "$1")" || exit 7
+  for t in 1 2 3; do
+    b="$(issues_uma_vez "$1")" || exit 7
+    [ "$a" = "$b" ] && { printf '%s' "$b"; return 0; }
+    a="$b"
+  done
+  parou "a lista de issues mudou em 4 leituras seguidas — tente de novo" 7
+}
+issues_uma_vez() {
   local p pagina saida=""
   for p in 1 2 3 4 5 6 7 8 9 10 11; do
     [ "$p" -le 10 ] || parou "mais de 1.000 issues e PRs abertos — o teto da listagem" 7
@@ -378,7 +421,20 @@ case "$modo" in
                 && git -c core.quotePath=false ls-files --others --exclude-standard; } )" \
       || parou "git diff da branch falhou" 7
     todas="$(reservas_abertas)" || exit 7
-    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>" { print $3 }')"
+    # A reserva DESCARTADA da própria raia só cobre arquivo enquanto tem fatia a caminho da main
+    # (as fatias dela seguem no PR: "parar e manter"). Livre, ela não cobre nada: um item vivo da
+    # raia editava um arquivo dela com FORA-OK 0, enquanto o colisao já o tinha soltado para outra
+    # raia — duas raias no mesmo arquivo, sem aviso (revisor, verificação 3 do classificar;
+    # reproduzido).
+    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>"' | while IFS=$'\t' read -r rn rm rc _ re; do
+      if [ "$re" = descartada ]; then
+        descartada_a_caminho "$rn" "$rm"; e=$?
+        [ "$e" -eq 2 ] && { echo "ERRO"; exit 0; }
+        [ "$e" -eq 1 ] && continue
+      fi
+      printf '%s\n' "$rc"
+    done)"
+    printf '%s\n' "$minhas" | grep -qx ERRO && parou "não consegui conferir se a reserva descartada da raia ainda tem fatia a caminho — sem isso o fora não decide" 7
     fora=0
     while IFS= read -r f; do
       [ -n "$f" ] || continue
@@ -429,21 +485,30 @@ case "$modo" in
     echo "PERGUNTAS-OK $(printf '%s\n' "$p" | grep -c . || true)"
     ;;
   fatias)
-    # Um commit está revertido se algum commit da história diz "This reverts commit <ele>", ou
-    # "This reverts commit <M>" de um MERGE M que o trouxe (o botão Revert do GitHub e o
-    # `git revert -m 1` citam o merge do PR, não as fatias — revisor, verificação final).
+    # Um commit está revertido se um commit VIVO o reverte: "This reverts commit <ele>", ou de um
+    # MERGE que o trouxe pelo 2º pai (botão Revert do GitHub, `git revert -m 1`). Vivo = não
+    # revertido por sua vez: o revert do revert devolve o código, e a fatia volta a FEITA (revisor,
+    # verificação final das raias: sem isso, o Plan refazia fatias vivas na main). Teto: 6 níveis.
+    pares="$(git log --format=%H -F --grep="This reverts commit " HEAD | while IFS= read -r c; do
+      git log -1 --format=%B "$c" | grep -oE 'This reverts commit [0-9a-f]{7,40}' | awk -v c="$c" '{print c, $4}'
+    done)"
     revertida() {
-      local alvo="$1" r
-      git log --format=%H -F --grep="This reverts commit $alvo" HEAD | grep -q . && return 0
-      for r in $(git log --format=%B -F --grep="This reverts commit " HEAD | grep -oE 'This reverts commit [0-9a-f]{7,40}' | awk '{print $4}' | sort -u); do
-        git rev-parse -q --verify "$r^2" >/dev/null 2>&1 || continue
-        git merge-base --is-ancestor "$alvo" "$r^2" 2>/dev/null && ! git merge-base --is-ancestor "$alvo" "$r^1" 2>/dev/null && return 0
-      done
+      local alvo="$1" d="${2:-0}" c x xf
+      [ "$d" -le 6 ] || return 1
+      while read -r c x; do
+        [ -n "$c" ] || continue
+        xf="$(git rev-parse -q --verify "$x^{commit}" 2>/dev/null)" || continue
+        if [ "$xf" = "$alvo" ] || { git rev-parse -q --verify "$xf^2" >/dev/null 2>&1 \
+             && git merge-base --is-ancestor "$alvo" "$xf^2" 2>/dev/null \
+             && ! git merge-base --is-ancestor "$alvo" "$xf^1" 2>/dev/null; }; then
+          revertida "$c" $((d + 1)) || return 0
+        fi
+      done <<< "$pares"
       return 1
     }
     # Quais fatias da reserva #N estão feitas. "Feita" = existe na história de HEAD um commit com a
-    # linha exata "Reserva: #N fatia K" que nenhum commit posterior reverteu ("This reverts commit
-    # <sha>"). Por que a convenção: "há um commit parecido na história" marcava concluído item
+    # linha exata "Reserva: #N fatia K" que nenhum revert VIVO desfez (ver `revertida`, acima: o
+    # revert do revert devolve a fatia). Por que a convenção: "há um commit parecido na história" marcava concluído item
     # revertido, item refeito depois de descartado, e fatia de nome comum ("regerar o grafo" casa
     # 13 commits da main) — revisor, verificação final das raias.
     n="${3:?informe o número da reserva}"
@@ -468,9 +533,85 @@ case "$modo" in
     # As reservas abertas de TODAS as raias, paginadas, para o Plan e o integrador: por reserva,
     # um cabeçalho "#<issue> <título>" e os caminhos embaixo ("(sem lista de arquivos)" colide com tudo).
     todas="$(reservas_abertas)" || exit 7
-    printf '%s\n' "$todas" | awk -F'\t' 'NF && !visto[$1]++ { printf "#%s %s [%s]\n", $1, $4, ($5 == "concluida" ? "CONCLUÍDA" : ($5 == "descartada" ? "DESCARTADA" : "EM CURSO")) }
+    livres=" "
+    while IFS=$'\t' read -r rn rm _ _ re; do
+      [ "$re" = descartada ] || continue
+      case "$livres" in *" $rn "*|*" +$rn "*) continue ;; esac
+      descartada_a_caminho "$rn" "$rm"; if [ $? -eq 1 ]; then livres="$livres$rn "; else livres="$livres+$rn "; fi
+    done <<< "$todas"
+    printf '%s\n' "$todas" | awk -F'\t' -v livres="$livres" 'NF && !visto[$1]++ { e = ($5 == "concluida" ? "CONCLUÍDA" : ($5 == "descartada" ? (index(livres, " " $1 " ") ? "DESCARTADA, livre" : "DESCARTADA, segura") : "EM CURSO")); printf "#%s %s [%s]\n", $1, $4, e }
       NF { printf "    %s\n", ($3 == "<sem-lista>" ? "(sem lista de arquivos)" : $3) }'
     echo "RESERVAS-OK $(printf '%s\n' "$todas" | awk -F'\t' 'NF { print $1 }' | sort -u | grep -c . || true)"
+    ;;
+  classificar)
+    # De que item é a fatia restaurada (o que está na árvore e não no HEAD)? Comparar caminhos
+    # com pasta e espaço é conta que o Sonnet erraria em prosa; em prosa, a regra 'nenhuma
+    # reserva em curso → na dúvida, cancelado' acertava o quadro, a Fila, a linha da migration
+    # e os arquivos de acréscimo, que nunca estão em reserva, e descartava fatia boa (revisor,
+    # verificação final dos ajustes). Saída, uma linha, depois CLASSIFICAR-OK:
+    #   CANCELADA #r   todos os arquivos (fora os isentos) caem só em reserva DESCARTADA da raia
+    #   ITEM #r        todos os arquivos (fora os isentos) caem na reserva viva #r (em curso
+    #                  ou concluída: a correção de CI depois do fechamento)
+    #   FORA <arq>     arquivo em nenhuma reserva da raia (o fluxo FORA do /turno)
+    #   AMBIGUA …      arquivo em duas em curso, descartada mais nova que a em curso, ou
+    #                  arquivos de mais de um item: o robô avisa e não descarta nem commita
+    #   SO-ISENTOS     só quadro, Fila, acréscimo, grafo ou a linha da migration
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || parou "HEAD em '$(git rev-parse --abbrev-ref HEAD)', esperava '$branch'" 4
+    arvore="$( { git -c core.quotePath=false diff --no-renames --name-only HEAD \
+               && git -c core.quotePath=false ls-files --others --exclude-standard; } )" || parou "git diff da árvore falhou" 7
+    todas="$(reservas_abertas)" || exit 7
+    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>"')"
+    # Por arquivo: as reservas da raia que o cobrem. CONCLUÍDA conta como item vivo: a correção
+    # de CI depois de o fechamento marcar a reserva concluída é fatia dela (revisor, verificação 2
+    # do classificar). Arquivo numa descartada e numa em curso MAIS
+    # NOVA é do item em curso: a descartada fica aberta para sempre, e o item novo da raia nos
+    # mesmos arquivos (o "reverter X", por exemplo) teria cada fatia cortada descartada calada
+    # (revisor, verificação do classificar; reproduzido). Descartada mais nova que as em curso,
+    # ou duas em curso no mesmo arquivo → AMBIGUA: o robô não adivinha, avisa e não descarta.
+    cancel=""; itens=" "; fora=""; ambigua=""
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      [ "$f" = .claude/conhecimento/grafo.jsonl ] && continue
+      [ "$f" = "$quadro" ] && continue
+      [ "$f" = .claude/robo/QUADRO.md ] && continue
+      acrescimo "$f" && continue
+      if [ "$f" = ESTADO.md ] && ! git diff --no-renames -U0 HEAD -- ESTADO.md | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vq 'Migration mais nova'; then continue; fi
+      # compartilhado (ESTADO além da migração, plano, HANDOFF) a raia não edita: FORA, como no fora.
+      if compartilhado "$f"; then fora="$fora$f
+"; continue; fi
+      ec=""; dc=""
+      while IFS=$'\t' read -r rn _ rc _ re; do
+        [ -n "$rn" ] || continue
+        sobrepoe "$f" "$rc" || continue
+        case "$re" in
+          descartada) case " $dc " in *" $rn "*) ;; *) dc="$dc $rn" ;; esac ;;
+          em-curso|concluida) case " $ec " in *" $rn "*) ;; *) ec="$ec $rn" ;; esac ;;
+        esac
+      done <<< "$minhas"
+      ne=$(printf '%s' "$ec" | wc -w); nd=$(printf '%s' "$dc" | wc -w)
+      maxe=$(printf '%s\n' $ec | sort -n | tail -1); maxd=$(printf '%s\n' $dc | sort -n | tail -1)
+      if [ "$ne" -eq 0 ] && [ "$nd" -eq 0 ]; then fora="$fora$f
+"
+      elif [ "$ne" -gt 1 ]; then ambigua="$ambigua $f"
+      elif [ "$ne" -eq 0 ]; then cancel="$maxd"
+      elif [ "$nd" -gt 0 ] && [ "$maxd" -gt "$maxe" ]; then ambigua="$ambigua $f"
+      else case "$itens" in *" #$maxe "*) ;; *) itens="$itens#$maxe " ;; esac
+      fi
+    done < <(printf '%s\n' "$arvore" | sort -u)
+    n_itens=$(printf '%s' "$itens" | wc -w)
+    # CANCELADA só quando a fatia inteira é de item cancelado: um arquivo só da descartada ao lado
+    # de arquivo de item vivo saía CANCELADA e o reset descartava, calado, o trabalho do item vivo
+    # (revisor, verificação 2 do classificar; reproduzido).
+    # FORA vem antes: com arquivo fora de toda reserva, a fatia vai para o fluxo FORA, que a guarda
+    # numa branch; CANCELADA a apagaria com reset (revisor, verificação 4 do classificar).
+    if [ -n "$fora" ]; then printf '%s' "$fora" | sed '/^$/d; s/^/FORA /'
+    elif [ -n "$cancel" ] && { [ "$n_itens" -gt 0 ] || [ -n "$ambigua" ]; }; then echo "AMBIGUA$itens#$cancel (cancelada) —$ambigua"
+    elif [ -n "$cancel" ]; then echo "CANCELADA #$cancel"
+    elif [ -n "$ambigua" ] || [ "$n_itens" -gt 1 ]; then echo "AMBIGUA$itens—$ambigua"
+    elif [ "$n_itens" = 1 ]; then echo "ITEM $(printf '%s' "$itens" | tr -d ' ')"
+    else echo "SO-ISENTOS"
+    fi
+    echo "CLASSIFICAR-OK"
     ;;
   colisao)
     n="${3:?informe o número da issue de reserva}"
@@ -484,8 +625,14 @@ case "$modo" in
     # Reserva da mesma raia não colide: a raia trabalha um item de cada vez, na mesma branch.
     # Reserva sem lista de arquivos colide com tudo — não há como provar que é disjunta.
     colide=" "
-    while IFS=$'\t' read -r on om oc _; do
+    while IFS=$'\t' read -r on om oc _ oe; do
       [ -n "$on" ] || continue
+      # Reserva [DESCARTADA] de outra raia só segura arquivo enquanto a branch da raia dona tem,
+      # fora da main, fatia dela ("parar e manter": o que já foi feito segue no PR da raia, e
+      # outra raia nos mesmos arquivos fundiria duas mudanças nunca revisadas juntas — revisor,
+      # verificação final). Sem fatia a caminho, ninguém trabalha no item e ela é só o registro
+      # do cancelamento.
+      if [ "$oe" = descartada ]; then descartada_a_caminho "$on" "$om"; [ $? -eq 1 ] && continue; fi
       # `todas` (3º argumento): depois de AMPLIAR a reserva, os caminhos novos se comparam também
       # com as reservas mais novas, que já passaram no colisao delas sem vê-los (revisor, ciclo 2).
       { [ "$on" -lt "$n" ] || [ "$quais" = todas ]; } && [ "$on" != "$n" ] && [ "$om" != "$marca" ] || continue

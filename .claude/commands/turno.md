@@ -55,7 +55,7 @@ morre 20 min antes do B: se o A for cortado, o B vê um batimento de 20 min ou m
 
 1. **Uma branch, uma sessão.** Só o turno em curso da raia escreve na branch da raia. As
    exceções são o integrador (`.claude/commands/integrador.md`), que atualiza a branch com a
-   main entre 04:30 e 05:00, quando nenhuma raia está viva. Outra raia viva é normal: ela tem
+   main entre 04:00 e 05:00, quando nenhuma raia está viva. Outra raia viva é normal: ela tem
    outra branch e outro espelho. Uma sessão que acordou fora do seu turno (resposta do dono,
    aviso atrasado) não roda `git` nenhum: siga o passo 3.3.
 2. **Commit é só de fatia**, com a mensagem completa da regra 6, seguido de `git push`. A
@@ -162,7 +162,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    |---|---|
    | `SEM-FOTO`, `IGNORADA` ou `NADA-A-RESTAURAR` | Siga |
    | `AVANCEI` | Havia commits que não subiram. `git push`, e siga |
-   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. Termine a fatia e commite, ou descarte-a com `git reset -q --hard HEAD && git clean -fdq` |
+   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. **Não termine nem commite antes do passo 0.7**: o dono pode ter cancelado o item dela de noite, e "parar e manter" não manda à main uma fatia feita depois da ordem de parar (revisor, rodada 1 dos ajustes). Depois do 0.7, classifique a fatia com `bash .claude/robo/checkpoint.sh <branch> classificar` (ele compara os arquivos dela com as reservas da raia; o "Próximo passo exato" não serve, porque um turno cortado nunca o escreveu, e a comparação em prosa errava os arquivos isentos). `CANCELADA #r` (vale também para cancelamento de um turno anterior: um corte entre o 0.7 e o descarte não pode fazer a fatia voltar como trabalho) → descarte só a fatia, sem levar junto quadro e Fila: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>`, acrescentando `.claude/robo/QUADRO.md` se ele aparece no `git status --porcelain` (a foto restaurada pode trazer uma linha da Fila escrita pelo turno cortado), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido). `ITEM #r` → termine-a e commite: com `Reserva: #r fatia k` se a reserva está `[EM CURSO]`; com `Reserva: #r correção` se está `[CONCLUÍDA]` (a correção de CI depois do fechamento), sem mexer no estado dela. `FORA <arq>` → o fluxo FORA do passo 2. `AMBIGUA` (arquivo em duas reservas vivas, reserva descartada mais nova que a viva, ou arquivos de mais de um item, inclusive de um cancelado) → não descarte nem commite: o robô não adivinha de que item é a fatia. Abra `Robô: bloqueio — fatia restaurada ambígua <marca>` (ou comente no que já estiver aberto) com a linha do `classificar`, os arquivos e as alternativas: (A) descartar a fatia; (B) commitar como fatia da reserva #r que o dono indicar; e faça o "Salvar e sair" (a fatia segue na foto). O 0.7 do turno seguinte lê a resposta e a executa antes do 0.4 tentar de novo. `SO-ISENTOS` → commite com o quadro. Sem `CLASSIFICAR-OK` → regra 4, sem descartar nada |
    | `CHECKPOINT PAROU` | Regra 4 |
 
    As perguntas abertas não se perdem num descarte, porque elas moram no GitHub (passo 0.7).
@@ -244,9 +244,19 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      item a fatia que a decisão pede, com o **próximo número** e citando a issue
      (`<k>. <o quê> — decisão da #<n>`), com o mesmo GET + `test -s` + PATCH do "Ampliar". É a
      fatia nova, ainda sem commit, que faz o Plan continuar o item.
-     **A decisão desfaz o item** ("reverter as fatias", "parar o item", "não fazer")? → passo
-     1.5, descartar — e siga o 1.5, que diz quando a pergunta pode ser fechada. Nunca vire "reverter" em fatia nova: o item terminaria "concluído" com efeito
+     **A decisão cancela o item** ("reverter as fatias", "parar o item", "não fazer")? → passo
+     1.5 **antes** de comentar ou fechar: ele marca a reserva primeiro. Nunca vire "reverter" em fatia nova: o item terminaria "concluído" com efeito
      zero na main, e o integrador o consolidaria como feito (revisor, verificação final).
+     **Bloqueio "fatia restaurada ambígua" respondido?** Execute a resposta aqui, **antes**
+     de fechar a issue e com a fatia restaurada na árvore (o 0.4 já rodou): (A) descartar →
+     o descarte da linha `RESTAURADO` do 0.4 (commite o quadro antes do reset); (B) atribuir a
+     `#r` → commite com a última linha `Reserva: #r parcial` (nunca `fatia k`: a fatia foi
+     cortada no meio e não está feita; o `fatias` segue mostrando `FALTA`, e o Plan a termina).
+     Se a `#r` indicada está `[DESCARTADA` (item cancelado: "parar e manter" não manda à main
+     fatia feita depois da ordem de parar), `[CONCLUÍDA]` ou `FATIAS-OK k/k`, ninguém terminaria
+     a fatia: não commite; siga o caminho "Ambígua" (`[robô] dúvida sobre a sua resposta:`),
+     dizendo isso.
+     A fatia restaurada já foi tratada: o 0.4 não a classifica de novo neste turno.
      **Bloqueio por FORA respondido com "ampliar"?** Faça a ampliação aqui, **antes** de fechar
      a issue (passo 2, "Ampliar"; a reserva é a `#<r>` citada no corpo do bloqueio, não o
      bloqueio). `COLISAO-OK 0` → feche e siga; o item volta a ser `[EM CURSO]`, e o Plan refaz
@@ -275,7 +285,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    ```
 
    Ele pagina a API (o endpoint mistura PRs e vem do mais novo ao mais antigo), imprime cada
-   reserva com o título, o estado (`[CONCLUÍDA]` ou `[EM CURSO]`) e os caminhos, e termina com
+   reserva com o título, o estado (`[EM CURSO]`, `[CONCLUÍDA]`, `[DESCARTADA, segura]` ou
+   `[DESCARTADA, livre]`) e os caminhos, e termina com
    `RESERVAS-OK <n>`. Sem essa linha, ou com
    `CHECKPOINT PAROU`, pare e notifique: erro não é "nenhuma reserva".
 
@@ -299,12 +310,16 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      outro. Uma pergunta comum que bloqueia a próxima fatia também conta: sem isso, o robô
      fazia a fatia escolhendo sozinho o que tinha perguntado;
    - senão, o próximo item que cumpra **as três** condições:
-     1. não bloqueado, nem por pergunta aberta nem pela fila do dono;
+     1. não bloqueado, nem por pergunta aberta nem pela fila do dono, e não cancelado (item
+        com reserva `[DESCARTADA]` aberta: ela é o registro permanente do cancelamento);
      2. não depende de nenhum item reservado e ainda não integrado à main;
      3. o conjunto de arquivos é **totalmente disjunto** das reservas abertas das outras raias.
         `ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`,
         `.claude/conhecimento/grafo.jsonl` e `HANDOFF.md` não contam: o regime deles é o do
-        passo 2;
+        passo 2. Uma reserva `[DESCARTADA, segura]` conta como as outras; uma
+        `[DESCARTADA, livre]` não conta (o `reservas` já conferiu que a branch da raia dona não
+        tem fatia dela fora da main). Contar todas as descartadas prenderia os arquivos delas
+        para sempre;
    - a trilha (C ou D, ver `.claude/commands/autopilot.md` §1);
    - as fatias;
    - a **lista de arquivos e pastas** que o item vai criar ou mudar, **com os derivados**
@@ -366,29 +381,33 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      Volte ao passo 1.1 **uma vez**, com as reservas relidas. Segunda colisão →
      `NENHUM ITEM POSSÍVEL: colisão de reserva` (passo 1.2).
    - `CHECKPOINT PAROU` → regra 4.
-5. **Item descartado** (o dono mandou reverter ou parar, ou o item não vai mais ser feito). **O
-   robô não reverte sozinho.** As versões que revertiam automaticamente acharam, a cada ciclo de
-   revisão, um jeito novo de deixar meio item na main ou de refazê-lo calado (fatia com vários
-   commits, interrupção no meio, revert de PR inteiro). Desfazer é do dono:
-   1. Marque a reserva como descartada, **na hora da decisão** e antes de qualquer outra coisa
-      (tem de imprimir o número; sem isso, notifique e não feche a pergunta):
+5. **Item cancelado** (o dono mandou parar, desfazer ou não fazer). **Decisão do dono, 02/12/2026:
+   o robô para e mantém.** Ele nunca reverte: o que já entrou na main fica, e o que está na
+   branch segue no PR da raia. Se o dono quiser o código fora, ele pede um item novo
+   ("reverter X"), que passa pelo fluxo normal de reserva, revisão e merge. As versões que
+   revertiam sozinhas acharam, a cada revisão, um jeito novo de deixar meio item na main.
+   1. **Primeiro, antes de comentar ou fechar a pergunta**, marque a reserva do item como
+      descartada. Se o `reservas` já a mostra `[DESCARTADA` (com `segura` ou `livre`; um turno cortado no
+      meio), pule:
 
-      `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Descartada\n%s\n' "<motivo, decisão da #n>" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- --jq .number < /tmp/robo-reserva.md`
+      `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Descartada\n%s\n' "<motivo> — decisão da #<n>; o que já entrou fica" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- --jq .number < /tmp/robo-reserva.md`
 
-      `[DESCARTADA]` nunca é continuada pelo Plan nem marcada concluída.
-   2. `bash .claude/robo/checkpoint.sh <sel> fatias <r>`. Nenhuma `FEITA` → libere a reserva:
-      comente `[robô] liberada — <motivo>` e feche-a, conferindo `closed`.
-   3. Alguma `FEITA` → **não feche a pergunta nem a reserva.** Comente na pergunta
-      `[robô] desfazer fica com você:` e a lista de commits (`git log --format='%h %s' -F
-      --grep="Reserva: #<r> fatia"`), dizendo quais já estão na main. Ponha na "Fila do dono"
-      `desfazer <item> (#<pergunta>, reserva #<r>)` e notifique uma vez. Se a pergunta não é um
-      `Robô: bloqueio —`, abra um `Robô: bloqueio — desfazer <item> <marca>` com a mesma lista:
-      é por esse título que o fechamento da sua raia não funde (passo 2.7 de lá). A raia para,
-      em voz alta, em vez de levar o item à main.
-   4. Nos turnos seguintes, reserva `[DESCARTADA]` aberta: rode o `fatias` de novo. Todas
-      `FALTA` (o dono reverteu) → libere-a como no 5.2.
-   5. Liberou uma `[DESCARTADA]` por "não fazer"? Ponha na "Fila do dono" `tirar <item> do plano
-      (decisão da #<n>)`: o Plan das outras raias lê a fila e não o escolhe de novo.
+      Tem de imprimir o número. Sem isso → notifique e **não** comente nem feche a pergunta: o
+      próximo turno a lê de novo. Marcar antes de comentar é o que faz um corte no meio nunca
+      perder a decisão: com a marca, o item já está parado para as três raias.
+   2. Só então comente `[robô] entendi assim: item cancelado; o que já entrou fica` e feche a
+      pergunta (passo 0.7).
+   3. A reserva `[DESCARTADA]` **fica aberta para sempre**: é ela o registro do cancelamento,
+      que o Plan das três raias recebe em todo turno (o Plan nunca escolhe item com reserva
+      `[DESCARTADA]`). Ela segura os arquivos enquanto a branch da sua raia tiver fatia dela
+      fora da main (o `colisao` das outras raias confere); depois, é só registro. Nenhuma
+      sessão do robô a fecha.
+   4. Nunca continue, conclua nem libere uma `[DESCARTADA]`. Para retomar o item, o dono fecha
+      a issue dela e pede o item de novo; ele ganha reserva nova.
+   5. A resposta pede para **tirar o código** ("reverter", "desfazer o que entrou")? O robô não
+      reverte. **Antes do passo 2** (com a pergunta ainda aberta), ponha na "Fila do dono" `pedir o item "reverter <item>" (decisão da #<n>)` e
+      notifique uma vez: é o dono quem põe o item de reverter no plano, e ele passa pelo fluxo
+      normal de reserva, revisão e merge.
 
    Reserva concluída **não** se fecha aqui: quem a fecha é o integrador, quando o PR que a
    contém entra na main.
@@ -396,8 +415,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    seção `## Concluída`, o `reservas` a mostra `[CONCLUÍDA]`; com `## Descartada`,
    `[DESCARTADA]`; sem nenhuma, `[EM CURSO]`. O Plan só continua `[EM CURSO]`; o fechamento põe
    `[CONCLUÍDA]` no título do PR, e é pelo título que o integrador fecha a reserva. A
-   `[DESCARTADA]` fecha pelo passo 1.5, nunca pelo título. Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
-   revisão final com zero achados: marcada antes, um item que o "pare e relate" devolvia ao dono
+   `[DESCARTADA]` fica aberta como registro do cancelamento e só o dono a fecha (passo 1.5). Quem marca é o `/fechamento-do-dia` (passo 3), **depois** da
+   revisão final dentro do critério: marcada antes, um item que o "pare e relate" devolvia ao dono
    (que podia mandar reverter) já saía `[CONCLUÍDA]`, o Plan não o continuava e o merge seguinte
    levava à main o que o dono mandou reverter (revisor, verificação do ciclo 3). O Plan que vê
    uma reserva `[EM CURSO]` com `FATIAS-OK k/k` (nenhuma `FALTA`) responde "item já terminado —
@@ -461,8 +480,12 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
 - **"Pare e relate" da etapa 3 de lá** (3º ciclo de revisão ainda com CRÍTICO/ALTO) vira o
   seguinte:
   1. Abra uma pergunta ao dono (passo 3), com o título começando por `Robô: bloqueio —` e
-     terminando com a `<marca>`, os achados e as alternativas: corrigir de outro jeito,
-     reverter as fatias do item, ou o dono decidir. Enquanto ela estiver aberta, o fechamento
+     terminando com a `<marca>`, os achados e as alternativas: corrigir de outro jeito;
+     cancelar o item (o robô para e mantém, e não corrige o item cancelado: como as fatias já
+     feitas têm estes achados, o fechamento não funde a branch e abre um bloqueio pedindo
+     "corrigir" ou o item "reverter <item>"; até lá a raia não funde nada); ou o dono decidir. Se o dono quiser o código fora,
+     ele mesmo pede o item "reverter <item>" (passo 1.5.5). Nunca ofereça "reverter" como ação
+     do robô: ele não desfaz. Enquanto ela estiver aberta, o fechamento
      da sua raia não faz merge.
   2. Registre o item como bloqueado no `<quadro>`.
   3. Faça o "Salvar e sair" (passo 4.2).
