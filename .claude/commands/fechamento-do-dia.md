@@ -179,8 +179,9 @@ git fetch -q origin main && git merge --no-edit origin/main
    rebaixa severidade; só um terceiro revisor declara um achado falso (passo 2.4).
    - **Achado em fatia de item cancelado**: **não corrija**. Para cada achado `arquivo:linha`,
      o commit que escreveu a linha é `git blame -L <linha>,<linha> --porcelain -- <arquivo> | head -1 | cut -d" " -f1`;
-     a mensagem dele (`git log -1 --format=%B <sha>`) traz `Reserva: #<r> fatia` de uma reserva
-     `[DESCARTADA` da sua raia → é de item cancelado. Sem linha (achado de arquivo inteiro), ou
+     a mensagem dele (`git log -1 --format=%B <sha>`) traz `Reserva: #<r> ` (seguido de
+     `fatia`, `parcial` ou `correção`) de uma reserva `[DESCARTADA` da sua raia → é de item
+     cancelado. Sem linha (achado de arquivo inteiro), ou
      linha de commit sem `Reserva:` num arquivo de reserva descartada → na dúvida, também.
      O critério pelo arquivo deixava passar o arquivo compartilhado com o item seguinte da raia
      (revisor, verificação final dos ajustes). O robô não

@@ -402,11 +402,23 @@ echo s > so-29.txt; echo z > descartada-so.txt
 s="$(cp_ "$R2" fora)"
 confere "fora: descartada livre da própria raia não cobre o arquivo" tem "$s" "FORA so-29.txt"
 confere "fora: descartada segura da própria raia ainda cobre" bash -c '! printf "%s" "$1" | grep -q "FORA descartada-so.txt"' _ "$s"
+s="$(GH_FALHA_REFS=1 bash "$script" "$R2" fora 2>&1)"; rc=$?
+confere "fora sem conseguir conferir a descartada → exit 7, nunca FORA-OK" bash -c '[ "$1" = 7 ] && ! printf "%s" "$2" | grep -q FORA-OK' _ "$rc" "$s"
+mkdir -p zz; echo z > zz/novo.txt
+s="$(cp_ "$R2" classificar)"; confere "classificar: arquivo sem reserva junto com o do cancelado → FORA (guarda), não CANCELADA (reset)" tem "$s" "FORA zz/novo.txt"
+rm -r zz
 rm so-29.txt descartada-so.txt
 # Arquivo compartilhado (HANDOFF.md) → FORA, mesmo se alguém o reservou.
 echo h > HANDOFF.md
 s="$(cp_ "$R2" classificar)"; confere "arquivo compartilhado na fatia → FORA" tem "$s" "FORA HANDOFF.md"
 rm HANDOFF.md
+
+# Um commit "Reserva: #29 parcial" (0.7, alternativa B) também é trabalho a caminho: a descartada
+# #29 passa a segura, e o colisao das outras raias a respeita.
+echo s > so-29.txt; git add so-29.txt; git commit -qm "parcial
+
+Reserva: #29 parcial"; git push -q origin "HEAD:refs/heads/$R2" 2>/dev/null
+s="$(cp_ raia2 reservas)"; confere "commit 'Reserva: #r parcial' na branch deixa a descartada segura" tem "$s" "#29 Robô: trabalho — B2 [raia 2] [DESCARTADA, segura]"
 
 # === placar ========================================================================================
 falhou=0

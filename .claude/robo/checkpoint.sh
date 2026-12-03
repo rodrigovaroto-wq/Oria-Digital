@@ -156,8 +156,11 @@ so_linha_da_migration() {
 }
 
 # Há fatia da reserva #N (de <marca>) numa branch de trabalho da raia dona, fora da main?
-# 0 = sim, segura; 1 = não, livre. Na dúvida (gh, fetch ou origin/main falhando) responde 0 e
-# avisa no stderr: o lado seguro é segurar, mas o motivo não pode virar "colisão" calado
+# 0 = sim, segura; 1 = não, livre; 2 = não deu para conferir (gh, fetch ou origin/main falhando),
+# com aviso no stderr. Quem chama decide o lado seguro: o colisao segura; o fora para (exit 7),
+# porque para ele "segura" quer dizer "cobre", e a dúvida viraria aceitação. Casa qualquer
+# commit "Reserva: #N <algo>" — fatia, parcial ou correção: o parcial do 0.7 (B) também é
+# trabalho do item a caminho (revisor, verificação 4 do classificar). Antes: avisa no stderr: o lado seguro é segurar, mas o motivo não pode virar "colisão" calado
 # (revisor, verificação final dos ajustes). Cache por reserva: a descartada fica aberta para
 # sempre, e uma chamada ao gh por caminho multiplicava o risco de limite de uso.
 declare -A A_CAMINHO=()
@@ -168,15 +171,15 @@ descartada_a_caminho() {
   case "$rm" in
     '[raia 1]') re="^claude/robo-$data_re\$" ;;
     '[raia 2]'|'[raia 3]') re="^claude/robo-${rm:6:1}-$data_re\$" ;;
-    *) echo "CHECKPOINT AVISO: reserva #$rn com marca $rm — tratada como presa" >&2; return 0 ;;
+    *) echo "CHECKPOINT AVISO: reserva #$rn com marca $rm — tratada como presa" >&2; A_CAMINHO[$rn]=2; return 2 ;;
   esac
-  git rev-parse -q --verify origin/main >/dev/null || { echo "CHECKPOINT AVISO: sem origin/main — reserva descartada #$rn tratada como presa" >&2; return 0; }
+  git rev-parse -q --verify origin/main >/dev/null || { echo "CHECKPOINT AVISO: sem origin/main — reserva descartada #$rn tratada como presa" >&2; A_CAMINHO[$rn]=2; return 2; }
   refs="$(gh api "repos/$repo/git/matching-refs/heads/claude/robo-" --jq '.[].ref')" \
-    || { echo "CHECKPOINT AVISO: gh falhou ao listar branches — reserva descartada #$rn tratada como presa (erro, não colisão)" >&2; return 0; }
+    || { echo "CHECKPOINT AVISO: gh falhou ao listar branches — reserva descartada #$rn tratada como presa (erro, não colisão)" >&2; A_CAMINHO[$rn]=2; return 2; }
   for r in $(printf '%s\n' "$refs" | sed 's#^refs/heads/##' | grep -E "$re"); do
     git fetch -q origin "refs/heads/$r" 2>/dev/null \
-      || { echo "CHECKPOINT AVISO: fetch de $r falhou — reserva descartada #$rn tratada como presa (erro, não colisão)" >&2; return 0; }
-    git log --format=%H -F --grep="Reserva: #$rn fatia" origin/main..FETCH_HEAD | grep -q . && return 0
+      || { echo "CHECKPOINT AVISO: fetch de $r falhou — reserva descartada #$rn tratada como presa (erro, não colisão)" >&2; A_CAMINHO[$rn]=2; return 2; }
+    git log --format=%H -F --grep="Reserva: #$rn " origin/main..FETCH_HEAD | grep -q . && return 0
   done
   A_CAMINHO[$rn]=1
   return 1
@@ -424,9 +427,14 @@ case "$modo" in
     # raia — duas raias no mesmo arquivo, sem aviso (revisor, verificação 3 do classificar;
     # reproduzido).
     minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>"' | while IFS=$'\t' read -r rn rm rc _ re; do
-      if [ "$re" = descartada ] && ! descartada_a_caminho "$rn" "$rm"; then continue; fi
+      if [ "$re" = descartada ]; then
+        descartada_a_caminho "$rn" "$rm"; e=$?
+        [ "$e" -eq 2 ] && { echo "ERRO"; exit 0; }
+        [ "$e" -eq 1 ] && continue
+      fi
       printf '%s\n' "$rc"
     done)"
+    printf '%s\n' "$minhas" | grep -qx ERRO && parou "não consegui conferir se a reserva descartada da raia ainda tem fatia a caminho — sem isso o fora não decide" 7
     fora=0
     while IFS= read -r f; do
       [ -n "$f" ] || continue
@@ -529,7 +537,7 @@ case "$modo" in
     while IFS=$'\t' read -r rn rm _ _ re; do
       [ "$re" = descartada ] || continue
       case "$livres" in *" $rn "*|*" +$rn "*) continue ;; esac
-      if descartada_a_caminho "$rn" "$rm"; then livres="$livres+$rn "; else livres="$livres$rn "; fi
+      descartada_a_caminho "$rn" "$rm"; if [ $? -eq 1 ]; then livres="$livres$rn "; else livres="$livres+$rn "; fi
     done <<< "$todas"
     printf '%s\n' "$todas" | awk -F'\t' -v livres="$livres" 'NF && !visto[$1]++ { e = ($5 == "concluida" ? "CONCLUÍDA" : ($5 == "descartada" ? (index(livres, " " $1 " ") ? "DESCARTADA, livre" : "DESCARTADA, segura") : "EM CURSO")); printf "#%s %s [%s]\n", $1, $4, e }
       NF { printf "    %s\n", ($3 == "<sem-lista>" ? "(sem lista de arquivos)" : $3) }'
@@ -594,9 +602,11 @@ case "$modo" in
     # CANCELADA só quando a fatia inteira é de item cancelado: um arquivo só da descartada ao lado
     # de arquivo de item vivo saía CANCELADA e o reset descartava, calado, o trabalho do item vivo
     # (revisor, verificação 2 do classificar; reproduzido).
-    if [ -n "$cancel" ] && { [ "$n_itens" -gt 0 ] || [ -n "$ambigua" ]; }; then echo "AMBIGUA$itens#$cancel (cancelada) —$ambigua"
+    # FORA vem antes: com arquivo fora de toda reserva, a fatia vai para o fluxo FORA, que a guarda
+    # numa branch; CANCELADA a apagaria com reset (revisor, verificação 4 do classificar).
+    if [ -n "$fora" ]; then printf '%s' "$fora" | sed '/^$/d; s/^/FORA /'
+    elif [ -n "$cancel" ] && { [ "$n_itens" -gt 0 ] || [ -n "$ambigua" ]; }; then echo "AMBIGUA$itens#$cancel (cancelada) —$ambigua"
     elif [ -n "$cancel" ]; then echo "CANCELADA #$cancel"
-    elif [ -n "$fora" ]; then printf '%s' "$fora" | sed '/^$/d; s/^/FORA /'
     elif [ -n "$ambigua" ] || [ "$n_itens" -gt 1 ]; then echo "AMBIGUA$itens—$ambigua"
     elif [ "$n_itens" = 1 ]; then echo "ITEM $(printf '%s' "$itens" | tr -d ' ')"
     else echo "SO-ISENTOS"
@@ -622,7 +632,7 @@ case "$modo" in
       # outra raia nos mesmos arquivos fundiria duas mudanças nunca revisadas juntas — revisor,
       # verificação final). Sem fatia a caminho, ninguém trabalha no item e ela é só o registro
       # do cancelamento.
-      [ "$oe" = descartada ] && ! descartada_a_caminho "$on" "$om" && continue
+      if [ "$oe" = descartada ]; then descartada_a_caminho "$on" "$om"; [ $? -eq 1 ] && continue; fi
       # `todas` (3º argumento): depois de AMPLIAR a reserva, os caminhos novos se comparam também
       # com as reservas mais novas, que já passaram no colisao delas sem vê-los (revisor, ciclo 2).
       { [ "$on" -lt "$n" ] || [ "$quais" = todas ]; } && [ "$on" != "$n" ] && [ "$om" != "$marca" ] || continue
