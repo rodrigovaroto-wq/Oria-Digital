@@ -205,7 +205,8 @@ abc1234" \
   --arg b25 "$(printf '## Item\nX\n\n## Fatias\n1. uma\n2. duas\n10. dez\n- nota solta\n\n## Arquivos\n- `a.txt`\n- `descartada-so.txt`\n\n## Descartada\nmotivo\n')" \
   --arg b26 "$(corpo Y2 '- `a.txt`')" \
   --arg b28 "$(corpo A2 '- `N8N/lib/a.mjs`')" \
-  --arg b29 "$(corpo B2 '- `N8N/bin/rodar`')
+  --arg b29 "$(corpo B2 '- `N8N/bin/rodar`
+- `so-29.txt`')
 ## Descartada
 x" \
   --arg b24 "$(corpo W '- `N8N/lib/d.mjs`')
@@ -387,6 +388,21 @@ if [ "$tinha_a" = s ]; then printf '%s\n' "$a_lib" > N8N/lib/a.mjs; else rm -f N
 mkdir -p N8N/bin; echo r > N8N/bin/rodar
 s="$(cp_ "$R2" classificar)"; confere "descartada mais nova que a em curso no mesmo arquivo → AMBIGUA" tem "$s" "AMBIGUA"
 rm -r N8N/bin
+# Dois itens vivos em arquivos distintos, sem arquivo ambíguo: #12 e #18 → AMBIGUA (ramo n_itens).
+mkdir -p "portal/src/app/casos/[id]"; echo p > "portal/src/app/casos/[id]/page.tsx"; tinha_pg=n; [ -e portal/src/app/page.tsx ] && { tinha_pg=s; pg="$(cat portal/src/app/page.tsx)"; }; echo q > portal/src/app/page.tsx
+s="$(cp_ "$R2" classificar)"; confere "fatia de dois itens vivos em arquivos distintos → AMBIGUA" tem "$s" "AMBIGUA"
+rm -r "portal/src/app/casos"; if [ "$tinha_pg" = s ]; then printf '%s\n' "$pg" > portal/src/app/page.tsx; else rm -f portal/src/app/page.tsx; fi
+# Arquivo só da descartada #25 junto com arquivo ambíguo por si (rodar: #22 viva e #29 descartada mais nova) → AMBIGUA, não CANCELADA.
+echo z > descartada-so.txt; mkdir -p N8N/bin; echo r > N8N/bin/rodar
+s="$(cp_ "$R2" classificar)"; confere "arquivo do cancelado junto com arquivo ambíguo → AMBIGUA, não CANCELADA" tem "$s" "AMBIGUA"
+rm -r N8N/bin descartada-so.txt
+# fora: a descartada #29 da própria raia está livre (sem fatia a caminho) e não cobre mais so-29.txt;
+# a #25 está segura (fatias dela na branch da raia) e cobre descartada-so.txt.
+echo s > so-29.txt; echo z > descartada-so.txt
+s="$(cp_ "$R2" fora)"
+confere "fora: descartada livre da própria raia não cobre o arquivo" tem "$s" "FORA so-29.txt"
+confere "fora: descartada segura da própria raia ainda cobre" bash -c '! printf "%s" "$1" | grep -q "FORA descartada-so.txt"' _ "$s"
+rm so-29.txt descartada-so.txt
 # Arquivo compartilhado (HANDOFF.md) → FORA, mesmo se alguém o reservou.
 echo h > HANDOFF.md
 s="$(cp_ "$R2" classificar)"; confere "arquivo compartilhado na fatia → FORA" tem "$s" "FORA HANDOFF.md"

@@ -418,7 +418,15 @@ case "$modo" in
                 && git -c core.quotePath=false ls-files --others --exclude-standard; } )" \
       || parou "git diff da branch falhou" 7
     todas="$(reservas_abertas)" || exit 7
-    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>" { print $3 }')"
+    # A reserva DESCARTADA da própria raia só cobre arquivo enquanto tem fatia a caminho da main
+    # (as fatias dela seguem no PR: "parar e manter"). Livre, ela não cobre nada: um item vivo da
+    # raia editava um arquivo dela com FORA-OK 0, enquanto o colisao já o tinha soltado para outra
+    # raia — duas raias no mesmo arquivo, sem aviso (revisor, verificação 3 do classificar;
+    # reproduzido).
+    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>"' | while IFS=$'\t' read -r rn rm rc _ re; do
+      if [ "$re" = descartada ] && ! descartada_a_caminho "$rn" "$rm"; then continue; fi
+      printf '%s\n' "$rc"
+    done)"
     fora=0
     while IFS= read -r f; do
       [ -n "$f" ] || continue
@@ -533,8 +541,9 @@ case "$modo" in
     # reserva em curso → na dúvida, cancelado' acertava o quadro, a Fila, a linha da migration
     # e os arquivos de acréscimo, que nunca estão em reserva, e descartava fatia boa (revisor,
     # verificação final dos ajustes). Saída, uma linha, depois CLASSIFICAR-OK:
-    #   CANCELADA #r   algum arquivo da fatia cai numa reserva DESCARTADA da raia
-    #   ITEM #r        todos os arquivos (fora os isentos) caem na reserva em curso #r
+    #   CANCELADA #r   todos os arquivos (fora os isentos) caem só em reserva DESCARTADA da raia
+    #   ITEM #r        todos os arquivos (fora os isentos) caem na reserva viva #r (em curso
+    #                  ou concluída: a correção de CI depois do fechamento)
     #   FORA <arq>     arquivo em nenhuma reserva da raia (o fluxo FORA do /turno)
     #   AMBIGUA …      arquivo em duas em curso, descartada mais nova que a em curso, ou
     #                  arquivos de mais de um item: o robô avisa e não descarta nem commita

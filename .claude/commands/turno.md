@@ -247,6 +247,12 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      **A decisão cancela o item** ("reverter as fatias", "parar o item", "não fazer")? → passo
      1.5 **antes** de comentar ou fechar: ele marca a reserva primeiro. Nunca vire "reverter" em fatia nova: o item terminaria "concluído" com efeito
      zero na main, e o integrador o consolidaria como feito (revisor, verificação final).
+     **Bloqueio "fatia restaurada ambígua" respondido?** Execute a resposta aqui, **antes**
+     de fechar a issue e com a fatia restaurada na árvore (o 0.4 já rodou): (A) descartar →
+     o descarte da linha `RESTAURADO` do 0.4 (commite o quadro antes do reset); (B) atribuir a
+     `#r` → commite com a última linha `Reserva: #r parcial` (nunca `fatia k`: a fatia foi
+     cortada no meio e não está feita; o `fatias` segue mostrando `FALTA`, e o Plan a termina).
+     A fatia restaurada já foi tratada: o 0.4 não a classifica de novo neste turno.
      **Bloqueio por FORA respondido com "ampliar"?** Faça a ampliação aqui, **antes** de fechar
      a issue (passo 2, "Ampliar"; a reserva é a `#<r>` citada no corpo do bloqueio, não o
      bloqueio). `COLISAO-OK 0` → feche e siga; o item volta a ser `[EM CURSO]`, e o Plan refaz
