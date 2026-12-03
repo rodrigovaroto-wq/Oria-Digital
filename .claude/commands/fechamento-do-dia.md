@@ -1,5 +1,5 @@
 ---
-description: "Fechamento do dia do robô: atualiza com a main, revisão independente com zero achados, PR, CI verde e merge autorizado pelo dono"
+description: "Fechamento do dia do robô: atualiza com a main, revisão independente sem CRÍTICO, ALTO ou MÉDIO e com no máximo 2 BAIXO, PR, CI verde e merge autorizado pelo dono"
 argument-hint: "1 | 2 | 3 (vazio = 1)"
 disable-model-invocation: true
 ---
@@ -78,7 +78,13 @@ cria branch quando não há nenhuma.
    ```
 
 4. Restaure (`/turno` passo 0.4) e ligue o checkpoint (`/turno` passo 0.5).
-5. Se houve `RESTAURADO`: feche a fatia ou descarte-a, como no bloco do turno B.
+5. Se houve `RESTAURADO`: **antes** de fechar a fatia, leia as respostas do dono da sua raia
+   (`/turno` passo 0.7, inteiro, inclusive o 1.5 se houver cancelamento). Depois, classifique a
+   fatia com `bash .claude/robo/checkpoint.sh <branch> classificar` (`/turno` 0.4,
+   linha `RESTAURADO`, que diz o que fazer com cada saída). `CANCELADA #r` → descarte-a como
+   lá, commitando o quadro antes. `ITEM #r` → feche-a ou descarte-a, como no bloco do turno B. Sem isso, uma resposta "cancelar" dada depois do corte
+   do B era ignorada pela rede, que fundia a fatia feita depois da ordem de parar (revisor,
+   rodada 2 dos ajustes).
 
 **Só o quadro mudou?** (turno B e rede) Uma branch que só tem commit de quadro (um turno sem
 item possível, por exemplo) não vira PR:
@@ -146,7 +152,7 @@ git fetch -q origin main && git merge --no-edit origin/main
    arquivo fora da reserva <marca>` (`/turno` passo 3) com o item e a reserva `#<r>` de quem
    tocou, as linhas `FORA` e o commit. Siga o caminho "sem merge".
 
-## 2. Revisão final independente — critério do dono: ZERO achados
+## 2. Revisão final independente — critério do dono: nenhum CRÍTICO, ALTO ou MÉDIO, e menos de 3 BAIXO
 
 1. Grave o SHA que vai ser revisado e a main com que ele foi atualizado:
    `git rev-parse HEAD > /tmp/robo-revisado && git rev-parse origin/main > /tmp/robo-main-revisada`.
@@ -157,19 +163,43 @@ git fetch -q origin main && git merge --no-edit origin/main
      número" de `.claude/commands/revisar.md`, colada no prompt. Aqui ela tem despacho
      próprio: o executor não aplica lente nenhuma.
 
-   Peça a cada um que termine com a linha literal `ACHADOS: <n>`, seguida do que verificou.
+   Peça a cada um a severidade em cada achado (CRÍTICO, ALTO, MÉDIO ou BAIXO) e que termine com
+   a linha literal `ACHADOS: <n> (CRÍTICO <a>, ALTO <b>, MÉDIO <c>, BAIXO <d>)`, seguida do que
+   verificou. Sem a contagem por severidade, a linha não serve para o critério: despache de novo.
 3. **Sinal positivo.** Sem a linha `ACHADOS:`, o revisor não rodou. Isso não é zero achados.
    Despache de novo. Na segunda falha, siga o caminho "sem merge".
 4. **O executor não filtra achado.** Se você acha que um achado é falso, despache um terceiro
    revisor Opus com o achado e o diff. O achado só sai da lista se esse revisor confirmar, por
    escrito, que é falso. Nesse caso, a saída literal que vai para o PR inclui a do terceiro
    revisor, e a caixa dos revisores no passo 5 conta esse achado como zero.
-5. **Zero achados de qualquer severidade, inclusive BAIXO.** É a decisão do dono de 02/12/2026.
-   - Houve achado → corrija cada um como fatia (commit + `git push`) e **volte ao passo 1**,
-     que roda os portões de novo.
-   - No máximo 3 ciclos. Terceiro ciclo com achado → caminho "sem merge", com os achados no
-     `<quadro>`.
-6. Guarde a saída literal dos revisores do ciclo que deu zero. Ela vai no PR.
+5. **O critério do dono** (02/12/2026, ao ligar o merge automático; antes era zero achados de
+   qualquer severidade): somando os dois revisores, deduplicado, **nenhum CRÍTICO, ALTO ou
+   MÉDIO, e no máximo 2 BAIXO**. Na deduplicação, o mesmo achado com severidades diferentes
+   conta pela **maior**: um MÉDIO de um revisor e BAIXO do outro é MÉDIO. O executor nunca
+   rebaixa severidade; só um terceiro revisor declara um achado falso (passo 2.4).
+   - **Achado em fatia de item cancelado**: **não corrija**. Para cada achado `arquivo:linha`,
+     o commit que escreveu a linha é `git blame -L <linha>,<linha> --porcelain -- <arquivo> | head -1 | cut -d" " -f1`;
+     a mensagem dele (`git log -1 --format=%B <sha>`) traz `Reserva: #<r> ` (seguido de
+     `fatia`, `parcial` ou `correção`) de uma reserva `[DESCARTADA` da sua raia → é de item
+     cancelado. Sem linha (achado de arquivo inteiro), ou
+     linha de commit sem `Reserva:` num arquivo de reserva descartada → na dúvida, também.
+     O critério pelo arquivo deixava passar o arquivo compartilhado com o item seguinte da raia
+     (revisor, verificação final dos ajustes). O robô não
+     trabalha em item cancelado (`/turno` 1.5.4). Abra `Robô: bloqueio — item cancelado com
+     achados <marca>` com os achados e as alternativas: (A) o dono retoma o item (fecha a
+     reserva descartada; o robô corrige no próximo turno, com reserva nova); (B) o dono pede o
+     item "reverter <item>", que desfaz as fatias na branch pelo fluxo normal. Já há um
+     bloqueio desses aberto para a mesma reserva → só comente nele `[robô] ainda com achados`.
+     Siga o caminho "sem merge". Corrigir aqui escreveria código de um item que o dono parou e o fundiria
+     calado (revisores, verificação final dos ajustes).
+   - CRÍTICO, ALTO ou MÉDIO, ou 3 BAIXO ou mais, nos outros itens → corrija cada achado como
+     fatia (commit + `git push`) e **volte ao passo 1**, que roda os portões de novo. Corrija os
+     BAIXO também, enquanto o ciclo já vai rodar de novo.
+   - Só 1 ou 2 BAIXO → o ciclo passa. Os BAIXO vão listados no PR (passo 3), um por linha, com
+     o cenário que o revisor deu.
+   - No máximo 3 ciclos. Terceiro ciclo fora do critério → caminho "sem merge", com os achados
+     no `<quadro>`.
+6. Guarde a saída literal dos revisores do ciclo que passou. Ela vai no PR.
 7. **Bloqueio aberto pelo turno.** Liste com `bash .claude/robo/checkpoint.sh <sel> perguntas`
    (paginado; sem `PERGUNTAS-OK` → caminho "sem merge": erro não é "nenhum bloqueio"). Se existir
    issue aberta com título começando por
@@ -182,11 +212,11 @@ git fetch -q origin main && git merge --no-edit origin/main
 
 Siga `.claude/commands/autopilot.md` **etapa 5**, menos o passo 5.1 de lá: o push já foi feito,
 e recusado é a regra 3. Use o template, a trilha, as fatias, medido × suposto e o que o dono faz
-à mão. Cole a saída literal dos revisores do ciclo zero, com o SHA de `/tmp/robo-revisado`. O
+à mão. Cole a saída literal dos revisores do ciclo que passou (passo 2.6) e os BAIXO deixados, com o SHA de `/tmp/robo-revisado`. O
 corpo do PR vai num arquivo em `/tmp`.
 
 **O título traz a raia e só as reservas CONCLUÍDAS.** A marca de concluída se
-escreve **aqui**, depois da revisão final com zero achados (passo 2), e nunca antes. Para cada
+escreve **aqui**, depois da revisão final dentro do critério (passo 2), e nunca antes. Para cada
 reserva da sua raia `[EM CURSO]` sem pergunta nem bloqueio aberto sobre o item:
 
 ```bash
@@ -256,8 +286,9 @@ está no HEAD.
 2. **As caixas.**
    - [ ] Cada job de `suites.yml` com `success` pelo nome; Sonar `success`; `get_status`
          `success`. Tudo no SHA de `/tmp/robo-revisado`
-   - [ ] Os dois revisores do último ciclo, sobre esse SHA, deram `ACHADOS: 0`, ou cada achado
-         foi declarado falso por escrito por um terceiro revisor (passo 2.4)
+   - [ ] Os dois revisores do último ciclo, sobre esse SHA, ficaram dentro do critério do passo
+         2.5 (nenhum CRÍTICO, ALTO ou MÉDIO; no máximo 2 BAIXO, listados no PR), contando como
+         zero os achados que um terceiro revisor declarou falsos por escrito (passo 2.4)
    - [ ] Nenhuma issue `Robô: bloqueio —` aberta da sua raia (passo 2.7)
    - [ ] Os portões do passo 1.2 deram saída zero nesse SHA, e o `fora` do 1.3 deu `FORA-OK 0`
 3. **Merge automático ligado?** Enquanto o dono não ligar, o robô para no PR verde. A chave mora
@@ -270,7 +301,7 @@ está no HEAD.
    - Sem `ligado` → não faça o merge.
      1. Escreva no `<quadro>` a linha `Aguardando aprovação do dono: PR #N`.
      2. Faça o "Salvar e sair".
-     3. `PushNotification`: "Oria raia <N>: PR #N revisado (ACHADOS: 0) e com CI verde no SHA
+     3. `PushNotification`: "Oria raia <N>: PR #N revisado (sem CRÍTICO/ALTO/MÉDIO, <b> BAIXO) e com CI verde no SHA
         <7 primeiros de /tmp/robo-revisado>. Depois dele só o commit do quadro. Faça o merge
         pelo app do GitHub." O "Salvar e sair" muda o head (o quadro); o aviso diz isso em vez
         de chamar de "verde e revisado" um head que o CI ainda não viu.

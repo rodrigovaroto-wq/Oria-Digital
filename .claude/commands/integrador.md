@@ -1,9 +1,9 @@
 ---
-description: "Integrador diário do robô (agendado, 04:30): atualiza com a main os PRs das raias, fecha as reservas integradas e consolida ESTADO.md e o plano num PR próprio"
+description: "Integrador diário do robô (agendado, 04:00): atualiza com a main os PRs das raias, fecha as reservas integradas e consolida ESTADO.md e o plano num PR próprio"
 disable-model-invocation: true
 ---
 
-<!-- Quem dispara é a tarefa agendada "Oria robô — integrador", às 04:30 de São Paulo, na conta da
+<!-- Quem dispara é a tarefa agendada "Oria robô — integrador", às 04:00 de São Paulo, na conta da
 raia 2. Por que ele existe e por que a hora: ficha `robo-em-turnos`. Aqui fica só o que executa. -->
 
 Você é o **integrador** do robô do Oria Digital. Ninguém está olhando a tela. **Não pergunte nada
@@ -13,12 +13,14 @@ As regras do topo de `.claude/commands/turno.md` valem aqui: push simples e regr
 recusado), regra 4 (`CHECKPOINT PAROU`), regra 5 (hora e data de São Paulo, do script). A tabela
 "Raia e horários" de lá diz o padrão de branch e o seletor de cada raia.
 
-Por que às 04:30: nenhuma raia está viva. A última sessão do dia anterior (rede da raia 2) termina
-às 23:35, e a primeira do dia (turno A da raia 3) começa às 05:10.
+Por que às 04:00: nenhuma raia está viva. A última sessão do dia anterior (rede da raia 2) termina
+às 23:35, e a primeira do dia (turno A da raia 3) começa às 05:10. Por que uma hora, e não meia
+(decisão do dono, 02/12/2026): em 30 min não cabiam atualizar os PRs, consolidar, dois revisores
+Opus e o CI de 5 a 7 min, e o PR do integrador ficava quase sempre para o dia seguinte.
 
 | Integrador | Hora (São Paulo) |
 |---|---|
-| Começa | 04:30 |
+| Começa | 04:00 |
 | Parada dura | 05:00 |
 | Laço do checkpoint até | 05:05 |
 
@@ -57,7 +59,9 @@ merge base" (ver o passo 0 do `/turno`).
 
    A branch continua de um dia para o outro até o PR dela entrar na main.
 4. `git push -u origin HEAD` (recusado → regra 3), `bash .claude/robo/checkpoint.sh <branch>
-   restaurar` (`/turno` passo 0.4) e o laço em segundo plano, com `run_in_background` e
+   restaurar` (`/turno` passo 0.4; um `RESTAURADO` aqui é a consolidação cortada do integrador
+   anterior: termine-a no passo 3, sem o `classificar`, que é das raias — o integrador não tem
+   reserva nem quadro) e o laço em segundo plano, com `run_in_background` e
    `timeout: 7200000`: `bash .claude/robo/checkpoint.sh <branch> laco 05:05`. Ele precisa imprimir
    `foto <sha>`. Religue-o como no `/turno` passo 0.5.
 
@@ -111,7 +115,12 @@ fundido tem `#R` no título, como palavra inteira (`#R` seguido de espaço ou fi
   aberta. Fechada antes, o Plan das outras raias leria na main o item ainda pendente e sem
   reserva, e o refaria (revisor, ciclo 2 das raias). Ela segura os arquivos um dia a mais; é o
   preço de não duplicar trabalho.
-- Não → deixe aberta. Quem libera reserva de item descartado é a raia dona dela.
+- Não → deixe aberta.
+
+**Reserva `[DESCARTADA]`** (item cancelado pelo dono; `/turno` passo 1.5): **não feche**. Ela
+fica aberta como o registro do cancelamento, que o Plan das três raias lê em todo turno; segura
+os arquivos só enquanto a branch da raia dona tiver fatia dela fora da main (o `colisao`
+confere). Quem a fecha é o dono, para retomar o item.
 
 ## 3. Consolidar no `ESTADO.md` e no plano
 
@@ -125,12 +134,11 @@ arquivos compartilhados, `/turno` passo 2). Quem os escreve é você.
    raia fundido minutos antes do PR do integrador, e fora dele, nunca seria consolidado, e a
    reserva dele nunca fecharia (revisor, ciclo de vida da reserva). Liste pelos 100 PRs fechados
    mais recentes; um PR que sai dessa janela sem consolidação vai na notificação do passo 6.
-   - Nenhum PR novo, **mas a sua branch tem commits que não estão na main e não há PR aberto
-     dela** (um integrador anterior consolidou e parou às 05:00 antes de abrir o PR) → vá
-     direto ao passo 4. Sem isso, a consolidação ficava presa na branch para sempre, e o
-     `ESTADO.md` e o plano da main — de onde o Plan das três raias escolhe o item —
-     envelheciam calados (revisor, ciclo 1 das raias).
-   - Nenhum PR novo e nada pendente na branch → pule para o passo 5.
+   - PRs a consolidar → passos 3.2 a 3.4.
+   - Nenhum, mas a sua branch tem commits que não estão na main e não há PR aberto
+     dela (um integrador anterior consolidou e parou às 05:00 antes de abrir o PR) → passo 4.
+     Sem isso, a consolidação ficava presa na branch para sempre.
+   - Nada disso → pule para o passo 5.
 2. **As fontes, sem reler nada inteiro.** Para cada PR `#N`: o corpo
    (`gh api repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> --jq .body`) e o resumo que a raia gravou
    no quadro dela, lido do próprio merge (`merge_commit_sha` do PR):
@@ -139,18 +147,20 @@ arquivos compartilhados, `/turno` passo 2). Quem os escreve é você.
    git fetch -q origin main && git diff <merge_commit_sha>^1 <merge_commit_sha> -- .claude/robo/QUADRO.md .claude/robo/raias/
    ```
 
-3. Atualize a branch com a main (`/fechamento-do-dia` passo 1, primeiro bloco). Despache
-   `subagent_type: "estado-e-handoff"`, `model: "opus"`, com as fontes do passo 3.2 e o topo de
-   `ESTADO.md` (`sed -n '1,60p' ESTADO.md`). Peça: uma entrada no topo do `ESTADO.md` por PR
-   integrado, citando `#N`, e a situação de cada item do plano que eles mexeram, com a
-   evidência. Nada "provavelmente feito": sem evidência no PR, **NÃO CONFERIDO**.
+3. Atualize a branch com a main (`/fechamento-do-dia` passo 1, primeiro bloco).
+   - **PRs — `estado-e-handoff`.** Despache `subagent_type: "estado-e-handoff"`,
+     `model: "opus"`, com as fontes do passo 3.2 e o topo de
+     `ESTADO.md` (`sed -n '1,60p' ESTADO.md`). Peça: uma entrada no topo do `ESTADO.md` por PR
+     integrado, citando `#N`, e a situação de cada item do plano que eles mexeram, com a
+     evidência. Nada
+     "provavelmente feito": sem evidência no PR, **NÃO CONFERIDO**.
 4. Commit (mensagem da regra 6: o que entrou, de quais PRs) e `git push`.
 
 ## 4. Fechar o PR do integrador
 
 Siga `.claude/commands/fechamento-do-dia.md` com estas diferenças:
 - **Passo 0**: não se aplica; você já está na branch, com o laço ligado.
-- **Relógio**: o último ciclo de revisão começa até 04:45; a parada dura é 05:00. Na parada dura,
+- **Relógio**: o último ciclo de revisão começa até 04:40; a parada dura é 05:00. Na parada dura,
   faça o "Salvar e sair" abaixo e **não feche o PR**: o integrador de amanhã continua nele.
 - **Passo 1.3** (`fora`): não se aplica. O integrador não reserva item; o diff dele tem de ser
   só `ESTADO.md` e o plano. Qualquer outro arquivo → caminho "sem merge".
@@ -176,7 +186,8 @@ git fetch -q origin main && git grep -q '^Merge automático: LIGADO$' origin/mai
 
 **Com `ligado`** — um PR de cada vez, os de raia em ordem de número e o do integrador por último:
 1. O PR cumpre, **no SHA atual do head**, as caixas do `/fechamento-do-dia` passo 5.2: CI verde
-   pelo nome de cada job, Sonar e status combinado; dois revisores Opus com `ACHADOS: 0` **sobre
+   pelo nome de cada job, Sonar e status combinado; dois revisores Opus dentro do critério do
+   `/fechamento-do-dia` passo 2.5 (nenhum CRÍTICO, ALTO ou MÉDIO; no máximo 2 BAIXO) **sobre
    esse SHA**, despachados por você agora se a última revisão foi de outro SHA (o texto do PR
    não prova que a revisão rodou); nenhuma issue `Robô: bloqueio —` aberta da raia do PR
    (`bash .claude/robo/checkpoint.sh integrador perguntas`, paginado; sem `PERGUNTAS-OK` → nenhum
@@ -188,12 +199,12 @@ git fetch -q origin main && git grep -q '^Merge automático: LIGADO$' origin/mai
    o dono ou para amanhã.
 
 **Sem `ligado`** — nenhum merge. Um PR que você atualizou no passo 1 tem um head que **ninguém
-revisou**: o "verde e revisado (ACHADOS: 0)" da raia era de outro SHA, e o merge da main pode ter
+revisou**: o "verde e revisado" da raia era de outro SHA, e o merge da main pode ter
 trazido conflito resolvido por você. Se der tempo até 05:00, despache os dois revisores Opus
 (`/fechamento-do-dia` passo 2.2) sobre o head novo de cada um. Depois, **uma única**
 `PushNotification`, em duas listas:
 - **prontos**: CI verde no head atual, nenhuma issue de bloqueio da raia (modo `perguntas`), e o
-  head atual revisado com `ACHADOS: 0` — por você, se o mudou; pela raia, se não o mudou e o que
+  head atual revisado dentro do critério (nenhum MÉDIO+, no máximo 2 BAIXO) — por você, se o mudou; pela raia, se não o mudou e o que
   veio depois do SHA revisado é só o commit do quadro
   (`git diff --name-only <revisado> <head>` só com `<quadro>`);
 - **atualizados e não revisados**: os que você mudou e não conseguiu revisar a tempo. Não são

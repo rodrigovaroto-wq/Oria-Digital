@@ -14,7 +14,7 @@ toca:
   - .claude/robo/PROMPTS-DAS-TAREFAS.md
 ---
 
-# O robô em turnos: três raias em paralelo, dois turnos por raia, foto a cada 10 min, merge só com zero achados
+# O robô em turnos: três raias em paralelo, dois turnos por raia, foto a cada 10 min, merge sem CRÍTICO/ALTO/MÉDIO
 
 Montado em 02/12/2026, a pedido do dono: executar as fases do plano sem ninguém na frente do
 computador. O dono só entra para responder pergunta ou para fazer o que é de produção.
@@ -46,16 +46,18 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   | 2 | 10:10 | 15:20 | 20:40 |
   | 3 | 05:10 | 10:20 | 16:10 |
 
-  Integrador: 04:30, na conta da raia 2. Por que essa hora: a última sessão do dia (rede da
+  Integrador: 04:00, na conta da raia 2 (até 02/12/2026 era 04:30; o dono deu uma hora porque em 30 min não cabiam revisão e CI). Por que essa hora: a última sessão do dia (rede da
   raia 2) termina às 23:35, e a primeira (turno A da raia 3) começa às 05:10. Nenhuma raia está
-  viva entre 04:30 e 05:05, e o integrador nunca escreve em branch com batimento vivo.
+  viva entre 04:00 e 05:05, e o integrador nunca escreve em branch com batimento vivo.
 
 - **Modelo:** Sonnet executa. Opus fica com a estratégia (escolher item e fatias), a revisão e
   a organização (`estado-e-handoff`).
-- **Merge autorizado sem o dono**, desde que tudo esteja verde **e** o revisor independente
-  tenha rodado sem encontrar nenhuma falha, "nem que seja pequena de baixo impacto". O critério
-  é **zero achados de qualquer severidade**. É mais duro que o `/autopilot`, que aceita
-  MÉDIO/BAIXO nomeados no PR.
+- **Merge autorizado sem o dono**, desde que tudo esteja verde **e** os dois revisores
+  independentes fiquem no critério do dono: **nenhum CRÍTICO, ALTO ou MÉDIO, e no máximo 2
+  BAIXO**, listados no PR (decisão de 02/12/2026, ao ligar o merge automático; até então o
+  critério era zero achados de qualquer severidade, "nem que seja pequena de baixo impacto", e
+  ele não convergiu em 6 ciclos de revisão da montagem). É o mesmo critério que o dono usou para
+  fundir o PR das três raias.
 - **Commit de tudo a cada 10 minutos**, em todos os turnos.
 - **Primeiros dias supervisionados** (decisão do dono, 02/12/2026, depois de 6 ciclos de
   revisão que não convergiram a zero): o fechamento para no PR verde e o dono faz o merge. A
@@ -65,9 +67,10 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **Merge automático LIGADO desde 02/12/2026** (decisão do dono, depois do merge do PR #323 das
   três raias, que entrou com 1 ALTO e 4 MÉDIO conhecidos no fluxo "desfazer item" da reserva,
   listados no PR). Com a chave ligada, o fechamento de cada raia funde sozinho com CI verde e
-  zero achados, e o integrador funde um PR por vez. Os achados abertos do #323 só disparam
-  quando o dono manda desfazer ou parar um item já começado.
-- **Issues:** o robô pode abrir e comentar issues neste repositório para perguntar.
+  o critério de revisão acima, e o integrador funde um PR por vez. Os achados abertos do #323
+  foram resolvidos no PR seguinte, com a decisão "cancelar = parar e manter".
+- **Issues:** o robô pode abrir, comentar e fechar as issues dele neste repositório (perguntas,
+  bloqueios, reservas). Fechar foi autorizado em 02/12/2026, com os prompts novos da raia 1.
 - **Allowlist de `.claude/settings.json`:** autorizada pelo dono. Ela é **ampla de propósito**:
   `Bash(node:*)` e `Bash(git:*)` liberam qualquer coisa que esses dois executem, inclusive
   apagar arquivo ou forçar push. Vale para toda sessão do repositório, não só para o robô. As
@@ -95,11 +98,11 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   máximo. Por isso o laço do checkpoint roda com `timeout: 7200000`, sai sozinho antes de passar de 6300 s (com fotos de 600 s, aos 100 min)
   pedindo para ser religado, e o turno religa sempre que a tarefa termina.
 - **A Vercel faz um Preview a cada push em qualquer branch.** Sem filtro, seriam ~60 previews
-  por dia em cada espelho de raia (A ~29 fotos + B ~30) e ~4 no do integrador (04:30–05:05). O
+  por dia em cada espelho de raia (A ~29 fotos + B ~30) e ~7 no do integrador (04:00–05:05). O
   painel ignorava só `claude/robo-salvo`; desde as raias, `portal/vercel.json` tem um
   `ignoreCommand` para `claude/robo-salvo*` (espelhos e `claude/robo-salvo-bloqueio-<n>`; o root
-  directory do projeto é `portal`, `portal/README.md`). O comando foi medido em `/bin/sh`; o
-  efeito na Vercel de verdade só se mede depois do merge.
+  directory do projeto é `portal`, `portal/README.md`). Medido na Vercel de verdade em
+  02/12/2026: a foto 0a276a6 em `claude/robo-salvo-2` voltou "Canceled by Ignored Build Step".
 
 ## Por que cada número
 
@@ -114,7 +117,7 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   | Turno A (S) | 210 min | S+4h20 | S+3h50 | — | — | S+4h50 |
   | Turno B (S) | 150 min | S+3h00 | — | S+4h10 | S+4h50 | S+4h55 |
   | Rede (R) | — | — | — | R+2h05 | R+2h50 | R+2h55 |
-  | Integrador | — | — | — | 04:45 | 05:00 | 05:05 |
+  | Integrador | — | — | — | 04:40 | 05:00 | 05:05 |
 
   | Raia | A: limite / laço / despacho | B: limite / revisão / parada / laço | Rede: revisão / parada / laço |
   |---|---|---|---|
@@ -181,7 +184,7 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   tinha 134 branches em 02/12/2026, e a do robô podia cair na página 2.
 - **O merge vai com `sha=<revisado>`, numa chamada só.** Se o head do PR mudar depois da
   conferência, o GitHub recusa com 409.
-- **Zero achados tem que ser do revisor, não do executor.**
+- **O critério tem que ser do revisor, não do executor.**
   - Quem descarta um achado é um terceiro revisor Opus.
   - A lente de número tem despacho próprio.
   - Sem a linha `ACHADOS: <n>`, o revisor conta como "não rodou" (regra 7).
@@ -234,11 +237,17 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
 - **Fatia feita = commit vivo com a linha `Reserva: #<r> fatia <k>`** (`checkpoint.sh fatias`).
   "Algum commit parecido na história" marcava concluído item revertido, item refeito depois de
   descartado, e fatia de nome comum ("regerar o grafo" casa 13 commits da main). Decisão do dono
-  que pede trabalho a mais vira fatia numerada nova na reserva. Decisão que desfaz o item marca
-  `## Descartada` e **o robô não reverte sozinho**: com fatia feita, a pergunta fica aberta, a
-  lista de commits vai ao dono e à "Fila do dono", e a raia não funde até ele desfazer. Três
-  versões de descarte automático acharam, cada uma, um jeito novo de deixar meio item na main
-  (fatia com vários commits, interrupção no meio, revert de PR inteiro).
+  que pede trabalho a mais vira fatia numerada nova na reserva. **Cancelar = parar e manter**
+  (decisão do dono, 02/12/2026): o robô nunca reverte. A reserva ganha `## Descartada` ANTES de
+  qualquer comentário (um corte no meio não perde a decisão) e **fica aberta para sempre**: ela é
+  o registro do cancelamento, que o Plan das três raias recebe em todo turno. Ela segura os
+  arquivos só enquanto a branch da raia dona tem fatia dela fora da main (o `colisao` confere,
+  e na dúvida segura); depois disso, é só registro. Achado de revisão em fatia de item
+  cancelado não é corrigido: vira bloqueio para o dono escolher entre retomar e "reverter". O dono a fecha para retomar o
+  item. Para tirar o código, o dono pede um item "reverter X"; o robô só o lembra pela Fila.
+  Por que tão simples: três versões de descarte automático e três de registro do cancelamento
+  pelo integrador (seção no quadro, linha conferida, comentário ligado ao PR) acharam, cada uma,
+  um defeito novo na revisão seguinte.
 - **A reserva só fecha quando a consolidação dela está na main.** Fechada no merge do PR da
   raia, com o PR do integrador ainda esperando o dono, o Plan das outras raias via o item
   pendente no plano da main e sem reserva, e o refazia.
@@ -256,7 +265,7 @@ computador. O dono só entra para responder pergunta ou para fazer o que é de p
   próprio. O título traz a raia e as reservas (`#n`); é por ele que o integrador fecha a
   reserva quando o PR entra na main. Antes da revisão, a branch é atualizada com a main: derivado
   se regera, ESTADO/plano/"Fila do dono" mantêm as duas entradas, outro conflito → "sem merge".
-- **O integrador** (`.claude/commands/integrador.md`), às 04:30: atualiza com a main os PRs
+- **O integrador** (`.claude/commands/integrador.md`), às 04:00: atualiza com a main os PRs
   abertos das raias (numa worktree à parte, porque o laço do integrador fotografa a branch dele),
   fecha as reservas integradas, consolida ESTADO e plano num PR próprio e, com o merge automático
   LIGADO, funde um PR de cada vez no SHA atual. Atualizar muda o SHA: a revisão e o CI da raia
@@ -281,8 +290,8 @@ Esses itens vão para a "Fila do dono" do QUADRO.
   o dia seguinte (medido), e às 12:51 dá 15:51.
 - **Os orçamentos de 210/150 min são palpites.** A linha de calibração dos quadros os mede.
   Ajuste depois de 7 dias, com o número no commit.
-- **A janela de 30 min do integrador é apertada** para revisão (dois Opus) + CI (5–7 min). Na
-  parada dura, o PR do integrador fica aberto e o de amanhã continua nele. Se ele nunca fechar a
-  tempo, a 1ª semana mostra, e a hora sobe (sem passar das 05:10 da raia 3).
-- **O ignoreCommand da Vercel só é verificado depois do merge** (o `vercel.json` vale a partir da
-  main). Item aberto na "Fila do dono" do quadro até a verificação.
+- **A janela do integrador é de 1 h (04:00–05:00)** para atualizar PRs, consolidar, revisão
+  (dois Opus) e CI (5–7 min). Na parada dura, o PR do integrador fica aberto e o de amanhã
+  continua nele.
+- **O ignoreCommand da Vercel foi verificado depois do merge do #323:** a foto 0a276a6 em
+  `claude/robo-salvo-2` voltou "Canceled by Ignored Build Step".

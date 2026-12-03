@@ -15,20 +15,25 @@
 | Conta | Tarefas |
 |---|---|
 | Pessoal (raia 1) | Turno A 07:40 · Turno B 12:50 · Rede 18:40 |
-| Raia 2 | Turno A 10:10 · Turno B 15:20 · Rede 20:40 · **Integrador 04:30** |
+| Raia 2 | Turno A 10:10 · Turno B 15:20 · Rede 20:40 · **Integrador 04:00** |
 | Raia 3 | Turno A 05:10 · Turno B 10:20 · Rede 16:10 |
 
 Antes de criar as tarefas numa conta nova: conecte o GitHub; confirme que o app Claude do GitHub
 tem acesso a `rodrigovaroto-wq/Oria-Digital`; use um ambiente de nuvem com o repositório e a
 mesma rede do ambiente da conta pessoal.
 
-# Raia 1 — conta pessoal (já criadas; não mudam)
+# Raia 1 — conta pessoal
+
+Trocados em 02/12/2026 para autorizar **fechar** as issues do robô: o `/turno` fecha a pergunta
+respondida, libera reserva na colisão e o integrador fecha reserva integrada. Com o texto antigo
+("abrir e comentar"), o classificador podia recusar o fechamento e o turno parava. O dono cola
+os três blocos abaixo nas tarefas da conta pessoal, substituindo o prompt antigo.
 
 ## Turno A — todo dia, 07:40
 
 ```text
 Você é o robô do Oria Digital, turno A, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo); abrir, comentar e fechar as issues do robô em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -41,7 +46,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, turno B, disparado por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo); abrir, comentar e fechar as issues do robô em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/turno.md da origin/main.
@@ -55,7 +60,7 @@ Se esse arquivo não existir na main, mande PushNotification
 
 ```text
 Você é o robô do Oria Digital, rede do fechamento, disparada por tarefa agendada do dono.
-O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo); abrir e comentar issues em
+O dono autoriza nesta sessão: push nas branches claude/robo-* (inclusive o espelho claude/robo-salvo); abrir, comentar e fechar as issues do robô em
 rodrigovaroto-wq/Oria-Digital; e o merge do dia só nas condições de
 .claude/commands/fechamento-do-dia.md.
 Atualize a main (git fetch origin main) e leia .claude/commands/fechamento-do-dia.md da
@@ -108,7 +113,7 @@ Se esse arquivo não existir na main, mande PushNotification
 "Oria: /fechamento-do-dia não está na main — robô parado" e encerre.
 ```
 
-## Integrador — todo dia, 04:30 (só na conta da raia 2)
+## Integrador — todo dia, 04:00 (só na conta da raia 2)
 
 ```text
 Você é o integrador do robô do Oria Digital, disparado por tarefa agendada do dono.
