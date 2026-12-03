@@ -39,6 +39,9 @@ test "$(git rev-parse --is-shallow-repository)" = false || git fetch -q --unshal
 O clone é raso; sem a história inteira, o merge da main nas branches das raias morre com "no
 merge base" (ver o passo 0 do `/turno`).
 
+0. **Pausa.** `bash .claude/robo/checkpoint.sh integrador pausa` — a tabela do `/turno` passo 0.0.
+   Pausado → encerre (notifique só no `PAUSADO-AGORA`). Confira de novo antes de cada merge do
+   passo 5.
 1. **Outro integrador vivo?** `bash .claude/robo/checkpoint.sh integrador batimento`. Menos de 15
    min → notifique e encerre. `CHECKPOINT PAROU` → regra 4.
 2. **Raias vivas.** Para cada raia, o batimento:
@@ -54,7 +57,7 @@ merge base" (ver o passo 0 do `/turno`).
 3. **Branch do integrador.** `bash .claude/robo/checkpoint.sh integrador lista` e classifique como
    no `/turno` passo 0.2 (sem `LISTA-OK` → pare e notifique).
    - Uma ativa → `git fetch -q origin <ela> && git switch -C <ela> FETCH_HEAD`.
-   - Nenhuma → `git switch -C claude/robo-integrador-$(date -d '3 hours ago' +%F) origin/main`.
+   - Nenhuma → `git switch -C claude/robo-integrador-$(bash .claude/robo/checkpoint.sh - data) origin/main`.
    - Mais de uma → defeito: pare e notifique.
 
    A branch continua de um dia para o outro até o PR dela entrar na main.

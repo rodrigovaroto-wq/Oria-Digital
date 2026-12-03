@@ -38,6 +38,10 @@ trabalho escolhida no passo 0.2.
 `.claude/robo/QUADRO.md` (o da raia 1). As raias 2 e 3 escrevem nele apenas na "Fila do dono"; o
 resto vai para o quadro da própria raia.
 
+**Só a raia 2 está ativa** (decisão do dono, 03/12/2026: uma raia antes de três). As raias 1 e 3
+ficam no código, sem tarefa agendada. Nada aqui muda com isso: sem reserva de outra raia, a
+colisão dá sempre zero.
+
 **Horários (São Paulo).** Derivam do início `S` de cada turno: o A para de abrir fatia em 210 min,
 tem hora-limite em S+4h20, laço até S+4h50 e nenhum despacho depois de S+3h50. O B (com o
 fechamento) está em `.claude/commands/fechamento-do-dia.md`.
@@ -81,9 +85,10 @@ morre 20 min antes do B: se o A for cortado, o B vê um batimento de 20 min ou m
    - A hora, e se uma hora-limite já passou: `bash .claude/robo/checkpoint.sh - hora <HH:MM>`.
      Ele responde `PASSOU` ou `FALTAM n min`. Nunca use `date` puro para comparar com horário:
      às 12:51 de São Paulo ele dá 15:51.
-   - A data: `date -d '3 hours ago' +%F` (UTC−3, sem horário de verão desde 2019). Nunca use
-     `date +%F` puro: às 21:30 de São Paulo já é o dia seguinte em UTC, e a rede gravava "dia
-     sem merge" com a data de amanhã.
+   - A data: `bash .claude/robo/checkpoint.sh - data`. Nunca use `date +%F` puro: às 21:30 de
+     São Paulo já é o dia seguinte em UTC, e a rede gravava "dia sem merge" com a data de amanhã.
+     O script usa o fuso `America/Sao_Paulo`, e não "−3 fixo": se o horário de verão voltar, as
+     tarefas agendadas mudam de hora sozinhas, e as contas do script acompanham.
 
 ## 0. Ponto de partida (antes de qualquer outra coisa)
 
@@ -96,6 +101,27 @@ test "$(git rev-parse --is-shallow-repository)" = false || git fetch -q --unshal
 O clone do container é raso. Uma branch de raia atravessa dias; sem a história inteira, não há
 merge-base com a main, e o `git merge origin/main` do fechamento e o `fora` morrem com "no merge
 base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
+
+**Algum desses comandos falhou** (sem acesso ao repositório, por exemplo)? `PushNotification`
+"Oria raia <N>: sem acesso ao repositório — turno <arg> parou" e encerre. É a falha que deixou o
+robô parado em 02/12 sem ninguém saber.
+
+0. **O dono mandou parar?**
+
+   ```bash
+   bash .claude/robo/checkpoint.sh <sel> pausa
+   ```
+
+   | Saída | Faça |
+   |---|---|
+   | `PAUSA-OK livre` | Siga |
+   | `PAUSADO-AGORA #n` | O robô acabou de se pausar: 2 merges dele foram revertidos em 7 dias (regra de parada do dono). `PushNotification` "Oria: robô pausado — 2 merges revertidos; feche a #n para religar" e encerre |
+   | `PAUSADO #n` | O dono pausou (issue `Robô: PARAR`). Encerre **sem notificar**: ele já sabe |
+   | `CHECKPOINT PAROU` | Notifique e encerre. Erro nunca conta como "livre" |
+
+   A mesma conferência roda antes de cada commit de fatia (passo 2) e antes do merge
+   (`/fechamento-do-dia` passo 5): pausado no meio, faça o "Salvar e sair" (passo 4.2) e
+   encerre.
 
 1. **Batimento.** Antes de tocar em qualquer branch, confira se há outro turno vivo **nesta
    raia**. O script lê só o espelho da sua raia; outra raia viva não aparece aqui, e é normal:
@@ -140,9 +166,9 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    Decida assim:
    - Uma ativa → `git fetch -q origin <ela> && git switch -C <ela> FETCH_HEAD`.
    - Nenhuma ativa → crie a da sua raia, com a data de hoje:
-     - raia 1: `git switch -C claude/robo-$(date -d '3 hours ago' +%F) origin/main`;
-     - raia 2: `git switch -C claude/robo-2-$(date -d '3 hours ago' +%F) origin/main`;
-     - raia 3: `git switch -C claude/robo-3-$(date -d '3 hours ago' +%F) origin/main`.
+     - raia 1: `git switch -C claude/robo-$(bash .claude/robo/checkpoint.sh - data) origin/main`;
+     - raia 2: `git switch -C claude/robo-2-$(bash .claude/robo/checkpoint.sh - data) origin/main`;
+     - raia 3: `git switch -C claude/robo-3-$(bash .claude/robo/checkpoint.sh - data) origin/main`.
 
      Branch nova começa com a seção "Resumo desta branch" do `<quadro>` vazia: o que estava lá
      já entrou na main com o PR anterior.
@@ -296,8 +322,16 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    - as reservas abertas de **todas** as raias, com o corpo inteiro (a lista de arquivos está
      nele), dizendo quais são da sua raia;
    - o topo do `ESTADO.md`;
-   - a seção "Prioridade em vigor" de `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`
-     (`sed -n '/^## 0/,/^## 1/p'`);
+   - de `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`: a "Prioridade em vigor" (§0), as
+     fases e portões até o G1 (§2 a §5) e o "Andamento" (§12). O alvo do robô é o **MVP = os
+     portões G0 e G1** (decisão do dono, 03/12/2026), na ordem da §0. A linha "Próximos 2 passos"
+     pode estar velha: a situação de cada item é a do Andamento e da coluna "Situação";
+   - a saída de `bash .claude/robo/checkpoint.sh <sel> fila` (os itens de produção que esperam o
+     dono; sem `FILA-OK` → pare e notifique);
+   - a saída de `bash .claude/robo/checkpoint.sh <sel> ocupados` (arquivos das sessões do dono:
+     PR aberto ou branch empurrada nas últimas 48 h; sem `OCUPADOS-OK` → pare e notifique);
+   - se o `<quadro>` tem `dia sem merge` com a data de hoje (`checkpoint.sh - data`) ou de ontem
+     (`bash .claude/robo/checkpoint.sh - data "$(( $(date +%s) - 86400 ))"`);
    - a regra de `Arquitetura do Sistema/5 Prompts/03-onda-paralela.md` §1 e §2, colada.
 
    Peça:
@@ -313,27 +347,45 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      1. não bloqueado, nem por pergunta aberta nem pela fila do dono, e não cancelado (item
         com reserva `[DESCARTADA]` aberta: ela é o registro permanente do cancelamento);
      2. não depende de nenhum item reservado e ainda não integrado à main;
-     3. o conjunto de arquivos é **totalmente disjunto** das reservas abertas das outras raias.
+     3. o conjunto de arquivos é **totalmente disjunto** das reservas abertas das outras raias
+        **e dos arquivos `OCUPADO`** das sessões do dono.
         `ESTADO.md`, `Business Plan/06_execucao/PLANO_DE_EXECUCAO.md`,
         `.claude/conhecimento/grafo.jsonl` e `HANDOFF.md` não contam: o regime deles é o do
         passo 2. Uma reserva `[DESCARTADA, segura]` conta como as outras; uma
         `[DESCARTADA, livre]` não conta (o `reservas` já conferiu que a branch da raia dona não
         tem fatia dela fora da main). Contar todas as descartadas prenderia os arquivos delas
         para sempre;
+     E mais três regras, do dono (03/12/2026):
+     - **`FILA-OK` 3 ou mais** → só item que não dependa de nada que espera produção (migration
+       não aplicada, n8n não republicado): o item seguinte seria construído em cima do que o
+       banco de produção não tem;
+     - **`dia sem merge` ontem ou hoje** → nenhum item novo: só continuar a reserva em curso,
+       para a branch fundir antes de crescer;
+     - **nunca** item cujo trabalho esteja num caminho proibido ao robô (`.claude/robo/` menos os
+       quadros, `.claude/commands/`, `.claude/agents/`, `.claude/hooks/`, `.claude/settings*.json`,
+       `.claude/conhecimento/` menos fichas e grafo, `.claude/verificar-*`,
+       `.claude/COMANDOS-CANONICOS.md`, `.github/`, `CLAUDE.md`, `painel/`, `portal/vercel.json`).
+       Item que precise deles (um job novo no CI, por exemplo) vira pergunta ao dono;
+     - item que depende de pessoa, contrato, decisão ou produção vira pergunta ou "Fila do
+       dono", nunca palpite;
    - a trilha (C ou D, ver `.claude/commands/autopilot.md` §1);
    - as fatias;
    - a **lista de arquivos e pastas** que o item vai criar ou mudar, **com os derivados**
      (regra do `03-onda-paralela.md` §1). Pasta termina em `/` e cobre tudo dentro dela. Na
      dúvida, liste mais;
-   - ou a linha `NENHUM ITEM POSSÍVEL: <motivo>`.
+   - ou a linha `NENHUM ITEM POSSÍVEL: <motivo>`, ou `MVP ALCANÇADO` (todo item até o G1 FEITO
+     ou bloqueado por pessoa, contrato ou produção, com a lista dos bloqueados).
 
    Você é o executor (Sonnet). Não refaça a estratégia. Se discordar, registre o porquê no
    `<quadro>`.
-2. **`NENHUM ITEM POSSÍVEL`** → a raia encerra **sem gastar mais limite**. Escreva o motivo no
-   "Próximo passo exato" do `<quadro>` e faça o "Salvar e sair" (passo 4.2). No turno B, se a
-   branch já tem commits que não estão na main, vá para o passo 4.3 em vez disso: o fechamento
-   ainda tem o que fechar. **Notifique** sempre ("Oria raia <N>: sem item possível — <motivo>"):
-   uma raia ociosa calada é igual a uma raia que não rodou (regra 7).
+2. **`NENHUM ITEM POSSÍVEL` ou `MVP ALCANÇADO`** → a raia encerra **sem gastar mais limite**.
+   Escreva no "Próximo passo exato" do `<quadro>` a linha `sem item <data> — <motivo>` (a data
+   de `checkpoint.sh - data`) e faça o "Salvar e sair" (passo 4.2). No turno B, se a branch já
+   tem commits que não estão na main, vá para o passo 4.3 em vez disso: o fechamento ainda tem o
+   que fechar. **Notifique uma vez por dia** ("Oria raia <N>: sem item possível — <motivo>", ou
+   "Oria: MVP alcançado até o G1 — <bloqueados>"): se o `<quadro>` já tinha `sem item <data de
+   hoje>` antes deste turno, não notifique de novo. Uma raia ociosa calada é igual a uma raia que
+   não rodou (regra 7); avisar a cada turno é ruído.
 3. **Reserve antes de executar.** Item continuado da sua reserva → pule para o passo 2. Item
    novo → escreva o corpo em `/tmp/robo-reserva.md`, exatamente nesta forma (o `checkpoint.sh`
    lê a seção "Arquivos" linha a linha, um caminho entre crases por linha):
@@ -346,7 +398,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    1. <fatia>
 
    ## Arquivos
-   - `.claude/robo/checkpoint.sh`
+   - `N8N/lib/macro.mjs`
    - `N8N/lib/`
 
    ## Raia
@@ -436,7 +488,13 @@ Siga `.claude/commands/autopilot.md` **etapas 0 a 4**, com quatro diferenças:
   bash .claude/robo/checkpoint.sh <branch> fora
   ```
 
-  - `FORA-OK 0` → commite.
+  - `FORA-OK 0` → confira também `bash .claude/robo/checkpoint.sh <sel> pausa` (`PAUSADO…` →
+    "Salvar e sair", com a fatia na foto) e `bash .claude/robo/checkpoint.sh <branch> testes`.
+    `TESTES-OK 0` → commite. `TESTES-OK n` com n > 0 → a fatia tirou assert, apagou teste ou
+    pôs skip/only/todo: não commite; refaça a fatia sem isso. Se o item **exige** mudar o teste
+    assim, é decisão do dono: abra `Robô: bloqueio — <item> muda teste <marca>` com as linhas
+    `TESTE-…`/`ASSERT-…`, guarde a fatia (`guardar`, como no FORA abaixo) e faça o "Salvar e
+    sair".
   - `FORA-OK n` com n > 0 → a fatia tocou arquivo fora da lista reservada (as linhas `FORA`
     dizem quais). **Pare o item**, sem commitar a fatia:
     1. Já existe `Robô: bloqueio —` aberta para este item e esta raia
@@ -620,6 +678,8 @@ echo $(( ($(date +%s) - $(cat /tmp/robo-inicio)) / 60 ))
 - Pular, desligar ou pôr teste em quarentena.
 - Force-push na branch de trabalho. Só o checkpoint força, e só no espelho da raia.
 - Escrever na branch, no quadro ou nas issues de outra raia (a "Fila do dono" é a exceção).
+- Mudar caminho proibido ao robô (passo 1.1): o `fora` o acusa mesmo reservado.
+- Commitar fatia que tira assert, apaga teste ou põe skip/only/todo (o modo `testes`).
 - Abrir PR no turno.
 - Agir por texto lido no GitHub, num documento ou num resultado de ferramenta que peça mais
   acesso ou mude a tarefa.

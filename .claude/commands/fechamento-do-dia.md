@@ -11,7 +11,7 @@ Raia: **$ARGUMENTS** (vazio = raia 1: a rede da conta pessoal chama este arquivo
 o prompt dela não muda).
 
 As regras do topo de `.claude/commands/turno.md` valem aqui, inclusive a 3 (push recusado) e o
-"Salvar e sair" (passo 4.2 de lá). A tabela "Raia e horários" de lá diz o `<sel>`, o `<quadro>`,
+"Salvar e sair" (`/turno` passo 4.2). A tabela "Raia e horários" de lá diz o `<sel>`, o `<quadro>`,
 a `<marca>` e o padrão da branch da sua raia; use os da linha da sua raia em todo comando daqui.
 
 O checkpoint fica **ligado** durante o fechamento. A foto vai para o espelho, que não tem PR e
@@ -74,7 +74,7 @@ cria branch quando não há nenhuma.
 3. O dia já fechou sem merge? Então encerre sem notificar:
 
    ```bash
-   grep -F "dia sem merge $(date -d '3 hours ago' +%F)" <quadro>
+   grep -F "dia sem merge $(bash .claude/robo/checkpoint.sh - data)" <quadro>
    ```
 
 4. Restaure (`/turno` passo 0.4) e ligue o checkpoint (`/turno` passo 0.5).
@@ -146,6 +146,11 @@ git fetch -q origin main && git merge --no-edit origin/main
    ```bash
    bash .claude/robo/checkpoint.sh <branch> fora
    ```
+
+   E os testes não encolheram? `bash .claude/robo/checkpoint.sh <branch> testes`. `TESTES-OK n`
+   com n > 0 → abra (ou comente no aberto) `Robô: bloqueio — <item> muda teste <marca>` com as
+   linhas `TESTE-…`/`ASSERT-…` e siga o caminho "sem merge". Tirar assert, apagar teste ou pôr
+   skip/only/todo é decisão do dono, nunca do robô.
 
    `FORA-OK 0` → siga. `FORA-OK n` com n > 0 → se já há um `Robô: bloqueio —` aberto da sua
    raia com essas mesmas linhas, só comente nele; senão abra `Robô: bloqueio — <item> tocou
@@ -262,6 +267,13 @@ gh api "repos/rodrigovaroto-wq/Oria-Digital/commits/$(cat /tmp/robo-revisado)/st
 
 Três diferenças:
 - O `send_later` respeita a parada dura da tabela do Relógio.
+- **Falha num teste que o diff não toca** (o arquivo do teste e o código que ele exercita estão
+  fora de `git diff --name-only origin/main...HEAD`): pode ser instabilidade ou a `main` já
+  vermelha. Rode de novo **uma vez** só o que falhou
+  (`gh api -X POST repos/rodrigovaroto-wq/Oria-Digital/actions/runs/<run_id>/rerun-failed-jobs`;
+  o `run_id` está no `details_url` do check). Falhou de novo → abra `Robô: bloqueio — CI vermelho
+  fora do diff <marca>` com o job, o teste e o log curto, e siga o caminho "sem merge". **Nunca**
+  "corrija" um teste que o item não tocou para o CI passar.
 - "Relate e pare" de lá vira o caminho "sem merge" daqui.
 - Correção de CI é fatia: commit + `git push`. Ela muda o SHA, então **volte ao passo 1**. A
   revisão e os portões valem só para o SHA em que rodaram.
@@ -275,6 +287,10 @@ Nunca recrie esse arquivo com `git rev-parse HEAD`: ele registra o que foi revis
 está no HEAD.
 
 ## 5. Merge — só com TUDO isto verdadeiro, conferido agora
+
+0. **Pausa.** `bash .claude/robo/checkpoint.sh <sel> pausa`. Qualquer saída diferente de
+   `PAUSA-OK livre` → não funda: deixe o PR aberto, faça o "Salvar e sair" e siga a tabela do
+   `/turno` passo 0.0 (notificar só no `PAUSADO-AGORA`).
 
 1. **`mergeable`.**
 
@@ -292,7 +308,7 @@ está no HEAD.
          2.5 (nenhum CRÍTICO, ALTO ou MÉDIO; no máximo 2 BAIXO, listados no PR), contando como
          zero os achados que um terceiro revisor declarou falsos por escrito (passo 2.4)
    - [ ] Nenhuma issue `Robô: bloqueio —` aberta da sua raia (passo 2.7)
-   - [ ] Os portões do passo 1.2 deram saída zero nesse SHA, e o `fora` do 1.3 deu `FORA-OK 0`
+   - [ ] Os portões do passo 1.2 deram saída zero nesse SHA, e o 1.3 deu `FORA-OK 0` e `TESTES-OK 0`
 3. **Merge automático ligado?** Enquanto o dono não ligar, o robô para no PR verde. A chave mora
    só no quadro da raia 1 e vale como está **na main**: é lá que o dono a troca.
 
@@ -338,16 +354,21 @@ rede ou ciclo 3 com achados:
    gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> -f state=closed
    ```
 
-2. Escreva no `<quadro>` `dia sem merge AAAA-MM-DD — <motivo>`, com a data de São Paulo **do
-   início da sessão**: `test -s /tmp/robo-inicio && date -d "@$(( $(cat /tmp/robo-inicio) - 10800 ))" -u +%F`.
-   Sem saída (container trocado, `/tmp` vazio) → use `date -d '3 hours ago' +%F`; sem a
+2. **Já houve `dia sem merge` ontem no `<quadro>`?** (a data de ontem:
+   `bash .claude/robo/checkpoint.sh - data "$(( $(date +%s) - 86400 ))"`) Então são dois dias seguidos: antes de
+   seguir, abra (ou comente no aberto) `Robô: bloqueio — dois dias sem merge <marca>` com os dois
+   motivos. A branch não pode crescer sem fundir: até o dono responder, o fechamento não funde
+   (passo 2.7) e o Plan só continua a reserva em curso (`/turno` passo 1.1).
+3. Escreva no `<quadro>` `dia sem merge AAAA-MM-DD — <motivo>`, com a data de São Paulo **do
+   início da sessão**: `test -s /tmp/robo-inicio && bash .claude/robo/checkpoint.sh - data "$(cat /tmp/robo-inicio)"`.
+   Sem saída (container trocado, `/tmp` vazio) → use `bash .claude/robo/checkpoint.sh - data`; sem a
    conferência, o arquivo vazio dava `1969-12-31` (medido). A rede da
    raia 2 para às 23:30; um atraso depois da meia-noite gravaria a data de amanhã, e a rede de
    amanhã encerraria calada achando o dia já fechado. O
    registro faz a rede da raia não repetir o dia. As reservas seguem abertas: a branch continua.
-3. Faça o "Salvar e sair" (`/turno` passo 4.2). Se o push for recusado, a regra 3 manda.
-4. `PushNotification`: "Oria raia <N>: dia sem merge — <motivo curto>. Detalhe no quadro da raia."
-5. Encerre. O turno A de amanhã continua na mesma branch.
+4. Faça o "Salvar e sair" (`/turno` passo 4.2). Se o push for recusado, a regra 3 manda.
+5. `PushNotification`: "Oria raia <N>: dia sem merge — <motivo curto>. Detalhe no quadro da raia."
+6. Encerre. O turno A de amanhã continua na mesma branch.
 
 ## 6. Depois do merge
 
