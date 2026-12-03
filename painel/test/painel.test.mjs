@@ -248,6 +248,19 @@ test('"Robô: PARAR" aberta é pausa, não pergunta; sem leitura das issues a pa
   assert.ok((await montarEstado(falso(cego).gh, AGORA)).pausa?.erro, 'sem leitura não vira "livre"');
 });
 
+test('com o robô pausado, o turno que não abriu não é "não rodou"; o relatório de sexta não é pendência', async () => {
+  const k = 'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1';
+  const r = rotasBase();
+  r[k] = [...r[k], { number: 360, user: DONO, title: 'Robô: PARAR — pedido pelo painel', body: 'x', state: 'open', created_at: '2026-12-03T10:00:00Z', comments: 0 },
+    { number: 365, user: DONO, title: 'Robô: relatório semanal 2026-12-04', body: 'x', state: 'open', created_at: '2026-12-03T08:00:00Z', comments: 1 }];
+  r['GET issues/365/comments?per_page=100&page=1'] = [{ user: DONO, body: '[robô] melhorias propostas: nenhuma', created_at: '2026-12-03T08:10:00Z' }];
+  // 16:00 UTC = 13:00 SP: turno A do Claudinho sem foto — sem a pausa seria "não rodou" (1º teste).
+  const e = await montarEstado(falso(r).gh, AGORA);
+  assert.equal(e.agentes.find((a) => a.id === 'claudinho').naoRodou, undefined);
+  assert.ok(!e.pendencias.some((x) => /não rodou/.test(x.titulo ?? '')));
+  assert.ok(!e.pendencias.some((x) => x.numero === 365), 'relatório semanal não fica "aguardando" no contador');
+});
+
 test('parar: abre "Robô: PARAR — …"; com uma já aberta, não abre a segunda', async () => {
   const k = 'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1';
   const { gh, chamadas } = falso({ [k]: [], 'POST issues': { number: 370 } });

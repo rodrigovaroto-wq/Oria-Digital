@@ -72,6 +72,9 @@ export function estadoDaReserva(corpo) {
 // esperando resposta — quando é o robô inteiro parado.
 const tipoDaIssue = (t) =>
   t.startsWith('Robô: PARAR') ? 'parar'
+  // O relatório de sexta é leitura, não pergunta: como pergunta ficava "aguardando" para sempre e
+  // somava no contador toda semana. A melhoria proposta segue pergunta: ela espera o "aprovo".
+  : t.startsWith('Robô: relatório semanal') ? 'relatorio'
   : t.startsWith('Robô: trabalho') ? 'reserva'
   : t.startsWith('Robô: bloqueio') ? 'bloqueio'
   : t.startsWith('Robô: alerta') ? 'alerta'
@@ -136,10 +139,17 @@ export async function montarEstado(gh, agora = Date.now(), { raiasAtivas = RAIAS
   // Bloqueio sem marca de raia vale para todas (fechamento-do-dia, passo 2.7).
   const semMarca = bloqueiosPorMarca[null] ?? 0;
 
+  // Pausa: a issue "Robô: PARAR" aberta mais antiga. Sem leitura das issues, "não sei" — nunca
+  // "livre" (regra 1: ausência de leitura não é robô rodando). Calculada ANTES dos agentes: com o
+  // robô pausado o turno encerra no passo 0.0, sem foto, e o painel acusava "não rodou" duas vezes
+  // por dia ao lado de "Robô PAUSADO" (revisor, 03/12/2026).
+  const parar = (lista ?? []).filter((x) => x.state === 'open' && tipoDaIssue(x.title) === 'parar').sort((x, y) => x.number - y.number)[0];
+  const pausa = !lista ? { erro: issues.erro } : parar ? { numero: parar.number, titulo: parar.title, quando: parar.created_at } : null;
+
   const fontes = { issues: !issues.erro, branches: !branches.erro };
   const agentes = [];
   for (const a of [...AGENTES, INTEGRADOR]) {
-    agentes.push(await montarAgente(gh, a, { reservas, branches, agora, fontes, raiasAtivas, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) + semMarca }));
+    agentes.push(await montarAgente(gh, a, { reservas, branches, agora, fontes, raiasAtivas, pausado: !!pausa?.numero, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) + semMarca }));
   }
 
   // Uma página só, decidida pela contagem que a issue JÁ traz (`comments`), sem chamada extra.
@@ -214,11 +224,6 @@ export async function montarEstado(gh, agora = Date.now(), { raiasAtivas = RAIAS
     if (i.estado === 'naodeclarada') erros.push(`Plano: a etapa ${i.id} não tem a linha "Situação:" em ${FASE_A}; a situação dela não é adivinhada`);
   }
 
-  // Pausa: a issue "Robô: PARAR" aberta mais antiga. Sem leitura das issues, "não sei" — nunca
-  // "livre" (regra 1: ausência de leitura não é robô rodando).
-  const parar = (lista ?? []).filter((x) => x.state === 'open' && tipoDaIssue(x.title) === 'parar').sort((x, y) => x.number - y.number)[0];
-  const pausa = !lista ? { erro: issues.erro } : parar ? { numero: parar.number, titulo: parar.title, quando: parar.created_at } : null;
-
   return {
     agora: new Date(agora).toISOString(),
     pausa,
@@ -245,7 +250,7 @@ export function filaDoDono(quadro) {
   return itens;
 }
 
-async function montarAgente(gh, a, { reservas, branches, agora, fontes, raiasAtivas, bloqueios }) {
+async function montarAgente(gh, a, { reservas, branches, agora, fontes, raiasAtivas, pausado, bloqueios }) {
   // Sem raia = integrador, que roda na conta da raia ativa.
   const ativa = a.raia == null || raiasAtivas.includes(a.raia);
   const ag = { id: a.id, nome: a.nome, raia: a.raia ?? null, agenda: a.agenda, ativa, semLeitura: [] };
@@ -273,7 +278,7 @@ async function montarAgente(gh, a, { reservas, branches, agora, fontes, raiasAti
   // 25 min finais da janela (revisor, 2º ciclo). A rede e o integrador ficam de fora: só
   // fotografam quando há o que fechar (dava 2 alarmes falsos por noite com os dados reais).
   const j = janelaAtual(a.agenda, agora);
-  if (ativa && j && /^Turno/.test(j.nome) && ag.vivo === false && agora - j.ini > VIVO_MIN * 60e3
+  if (ativa && !pausado && j && /^Turno/.test(j.nome) && ag.vivo === false && agora - j.ini > VIVO_MIN * 60e3
       && (instanteFoto === null || instanteFoto < j.ini)) ag.naoRodou = j;
 
   // Branch de trabalho ativa: a mais recente que casa com o padrão da raia. A data no nome é
