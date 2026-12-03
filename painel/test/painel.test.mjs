@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { criarGitHub } from '../lib/github.mjs';
 import { itensDoPlano, itensFaseA, montarFases } from '../lib/plano.mjs';
 import { montarEstado, fatiasDaReserva, acaoDaFoto, filaDoDono, quemFalou, estadoDaReserva, janelaAtual } from '../lib/estado.mjs';
-import { responder, comandar, fazerMerge } from '../lib/acoes.mjs';
+import { responder, comandar, fazerMerge, parar } from '../lib/acoes.mjs';
 import { jobsDoSuites, prontoParaMerge, veredictosDosRevisores, SONAR } from '../lib/regras.mjs';
 import { cookieDeSessao, sessaoValida, bloqueado, registrarErro, zerarTentativas, senhaConfere } from '../lib/acesso.mjs';
 import { AGENTES, INTEGRADOR, PLANO, FASE_A } from '../lib/config.mjs';
@@ -190,7 +190,7 @@ test('estado: agente vivo pela foto, ação, tarefa com fatias, pergunta aguarda
   assert.equal(claude.naoRodou, undefined);
   // Na janela da rede (22:00 UTC = 19:00 SP) sem foto, não há alerta: a rede encerra calada.
   const { gh: ghRede } = falso(rotasBase({ 'GET commits/claude%2Frobo-salvo': { status: 422, body: { message: 'No commit found' } } }));
-  const eRede = await montarEstado(ghRede, Date.parse('2026-12-03T22:00:00Z'));
+  const eRede = await montarEstado(ghRede, Date.parse('2026-12-03T22:00:00Z'), { raiasAtivas: ['1', '2', '3'] });
   assert.equal(eRede.agentes.find((a) => a.id === 'claude').naoRodou, undefined, 'rede sem foto não é "não rodou"');
   const p = e.pendencias.find((x) => x.numero === 330);
   assert.equal(p.tipo, 'pergunta');
@@ -211,11 +211,54 @@ test('"não rodou" só sem foto desde que a janela abriu: turno que rodou e term
   // 15:30 UTC = 12:30 SP, ainda na janela do turno A da raia 1 (07:40–12:40). Foto às 12:00 SP
   // (Salvar e sair na hora-limite) → terminou, não "não rodou".
   const foto = (iso) => ({ 'GET commits/claude%2Frobo-salvo': commit('foto de claude/robo-2026-12-03', iso) });
-  const terminou = await montarEstado(falso(rotasBase(foto('2026-12-03T15:00:00Z'))).gh, Date.parse('2026-12-03T15:30:00Z'));
+  const todas = { raiasAtivas: ['1', '2', '3'] };
+  const terminou = await montarEstado(falso(rotasBase(foto('2026-12-03T15:00:00Z'))).gh, Date.parse('2026-12-03T15:30:00Z'), todas);
   assert.equal(terminou.agentes.find((a) => a.id === 'claude').naoRodou, undefined);
   // Última foto de ontem → não rodou hoje.
-  const ontem = await montarEstado(falso(rotasBase(foto('2026-12-02T20:00:00Z'))).gh, Date.parse('2026-12-03T15:30:00Z'));
+  const ontem = await montarEstado(falso(rotasBase(foto('2026-12-02T20:00:00Z'))).gh, Date.parse('2026-12-03T15:30:00Z'), todas);
   assert.equal(ontem.agentes.find((a) => a.id === 'claude').naoRodou?.nome, 'Turno A');
+});
+
+test('raia desligada (decisão de 03/12: só a 2 ativa) não acusa "não rodou" nem vira alerta', async () => {
+  // Mesmo arranjo do "ontem" acima, com a lista de raias ativas da config: a raia 1 não tem tarefa.
+  const foto = { 'GET commits/claude%2Frobo-salvo': commit('foto de claude/robo-2026-12-03', '2026-12-02T20:00:00Z') };
+  const e = await montarEstado(falso(rotasBase(foto)).gh, Date.parse('2026-12-03T15:30:00Z'));
+  const claude = e.agentes.find((a) => a.id === 'claude');
+  assert.equal(claude.ativa, false);
+  assert.equal(claude.naoRodou, undefined);
+  assert.ok(!e.pendencias.some((x) => /Claude não rodou|Claudão não rodou/.test(x.titulo ?? '')), 'raias 1 e 3 sem alerta');
+  // A raia 2 segue vigiada: 15:30 UTC = 12:30 SP, turno A (10:10) sem foto.
+  assert.equal(e.agentes.find((a) => a.id === 'claudinho').naoRodou?.nome, 'Turno A');
+  assert.equal(e.agentes.find((a) => a.id === 'integrador').ativa, true, 'o integrador roda na conta da raia 2');
+});
+
+test('"Robô: PARAR" aberta é pausa, não pergunta; sem leitura das issues a pausa é "não sei"', async () => {
+  const comParar = rotasBase();
+  const k = 'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1';
+  comParar[k] = [...comParar[k], { number: 360, user: DONO, title: 'Robô: PARAR — 2 merges revertidos em 7 dias', body: 'x', state: 'open', created_at: '2026-12-03T10:00:00Z', comments: 0 },
+    { number: 361, user: { login: 'estranho' }, title: 'Robô: PARAR', body: 'x', state: 'open' }];
+  const e = await montarEstado(falso(comParar).gh, AGORA);
+  assert.equal(e.pausa?.numero, 360);
+  assert.ok(!e.pendencias.some((x) => x.numero === 360), 'PARAR não aparece como pergunta esperando resposta');
+  const livre = await montarEstado(falso(rotasBase()).gh, AGORA);
+  assert.equal(livre.pausa, null);
+  const so = rotasBase(); so[k] = [{ number: 361, user: { login: 'estranho' }, title: 'Robô: PARAR', body: 'x', state: 'open' }];
+  assert.equal((await montarEstado(falso(so).gh, AGORA)).pausa, null, 'PARAR de estranho não pausa a tela');
+  const cego = rotasBase(); cego[k] = { status: 500, body: { message: 'boom' } };
+  assert.ok((await montarEstado(falso(cego).gh, AGORA)).pausa?.erro, 'sem leitura não vira "livre"');
+});
+
+test('parar: abre "Robô: PARAR — …"; com uma já aberta, não abre a segunda', async () => {
+  const k = 'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1';
+  const { gh, chamadas } = falso({ [k]: [], 'POST issues': { number: 370 } });
+  const r = await parar(gh, { motivo: 'vou mexer no export' });
+  assert.equal(r.numero, 370);
+  const post = chamadas.find((c) => c.chave === 'POST issues');
+  assert.match(post.corpo.title, /^Robô: PARAR — vou mexer no export$/);
+  const { gh: gh2, chamadas: ch2 } = falso({ [k]: [{ number: 360, user: DONO, title: 'Robô: PARAR — x', state: 'open' }] });
+  const r2 = await parar(gh2, {});
+  assert.deepEqual([r2.numero, r2.jaExistia], [360, true]);
+  assert.ok(!ch2.some((c) => c.chave === 'POST issues'), 'não abre segunda PARAR');
 });
 
 test('sem branch (PR integrado e branch apagada), as fatias saem da main, não "0/N feitas"', async () => {

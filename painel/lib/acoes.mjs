@@ -1,4 +1,4 @@
-// O que o painel escreve no GitHub. Tudo em nome do dono, com o token dele, e só destas três formas.
+// O que o painel escreve no GitHub. Tudo em nome do dono, com o token dele, e só destas quatro formas.
 
 import { AGENTES, INTEGRADOR, REPO, DONO } from './config.mjs';
 import { avaliarMerge } from './regras.mjs';
@@ -55,4 +55,16 @@ export async function fazerMerge(gh, { numero, headVisto }) {
   const r = await gh.put(`pulls/${numero}/merge`, { merge_method: 'merge', sha: pr.head.sha });
   if (!r?.merged) throw new Error('O GitHub não confirmou o merge');
   return { ok: true, sha: r.sha };
+}
+
+// Parar o robô: abre "Robô: PARAR — <motivo>". O checkpoint.sh (modo `pausa`) lê a issue no início
+// do turno, antes de cada commit de fatia e antes de cada merge, e encerra; fechar a issue religa.
+// Já havendo uma aberta, não abre outra: duas PARAR fazem o dono fechar uma e achar que religou.
+export async function parar(gh, { motivo }) {
+  const m = String(motivo ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'pedido pelo painel';
+  const abertas = await gh.todas(`issues?state=open&creator=${DONO}`);
+  const ja = abertas.find((i) => !i.pull_request && i.user?.login === DONO && i.title.startsWith('Robô: PARAR'));
+  if (ja) return { ok: true, numero: ja.number, jaExistia: true };
+  const issue = await gh.post('issues', { title: `Robô: PARAR — ${m}`, body: `Pedido pelo painel: ${m}\n\nPara religar, feche esta issue.` });
+  return { ok: true, numero: issue.number, jaExistia: false };
 }

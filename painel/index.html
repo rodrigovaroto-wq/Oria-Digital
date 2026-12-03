@@ -255,6 +255,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:.88rem}
     </nav>
     <div class="side-foot">
       <span id="mergeAuto">Merge automático: …</span>
+      <span id="pausa"></span>
       <span class="upd" id="upd"></span>
       <a href="#" id="sair">Sair</a>
     </div>
@@ -360,6 +361,7 @@ try { const s = localStorage.getItem("tema"); if (s) root.setAttribute("data-the
 const agentePorId = (id) => estado?.agentes.find((a) => a.id === id);
 
 function chipAgente(a) {
+  if (a.ativa === false && !a.vivo) return `<span class="chip c-stop">Desligada</span>`;
   if (a.vivo === null) return `<span class="chip c-bad">Sem leitura</span>`;
   if (a.naoRodou) return `<span class="chip c-bad">Não rodou</span>`;
   return a.vivo ? `<span class="chip c-ok">Trabalhando</span>` : `<span class="chip c-stop">Parado</span>`;
@@ -544,6 +546,11 @@ function lateral() {
   const b = $("#nPend"); b.textContent = n; b.hidden = !n;
   for (const a of estado.agentes) { const s = document.querySelector(`[data-st="${a.id}"]`); if (s) s.className = `st ${a.vivo === null || a.naoRodou ? "bad" : a.vivo ? "ok" : "stop"}`; }
   $("#mergeAuto").textContent = estado.mergeAutomatico == null ? "Merge automático: sem leitura" : `Merge automático ${estado.mergeAutomatico ? "ligado" : "desligado"}`;
+  // Pausa: o robô inteiro parado por "Robô: PARAR". Sem leitura das issues = "não sei", nunca "rodando".
+  const pz = estado.pausa;
+  $("#pausa").innerHTML = pz?.erro ? `<span class="chip c-bad">Pausa: sem leitura</span>`
+    : pz ? `<span class="chip c-bad">Robô PAUSADO</span> <a href="https://github.com/rodrigovaroto-wq/Oria-Digital/issues/${Number(pz.numero)}" target="_blank" rel="noopener">#${Number(pz.numero)}</a> — feche a issue para religar`
+    : `<button type="button" id="parar">Parar o robô</button>`;
   $("#upd").textContent = `Atualizado às ${horaSP(new Date(estado.agora))}`;
   $("#upd").style.color = "";
 }
@@ -600,6 +607,12 @@ document.addEventListener("click", async (e) => {
     t.disabled = true;
     try { await api("comando", { agente: $("#cpara").value, texto: txt.value }); txt.value = ""; toast("Comando enviado"); carregar(true); }
     catch (err) { toast(err.message); } finally { t.disabled = false; } return;
+  }
+  if (t.id === "parar") {
+    if (!confirm("Parar o robô? Ele encerra no próximo ponto de conferência (início do turno, commit de fatia ou merge). Para religar, feche a issue.")) return;
+    t.disabled = true;
+    try { const r = await api("parar", { motivo: "pedido pelo painel" }); toast(r.jaExistia ? `Já estava pausado (#${r.numero})` : `Robô pausado (#${r.numero})`); carregar(true); }
+    catch (err) { toast(err.message); t.disabled = false; } return;
   }
   if (t.hasAttribute("data-abrir-merge")) { $("#cmerge").hidden = false; $("#pmerge").focus(); return; }
   if (t.hasAttribute("data-fechar-merge")) { $("#cmerge").hidden = true; return; }

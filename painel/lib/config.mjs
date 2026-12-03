@@ -29,6 +29,13 @@ export const AGENTES = [
   },
 ];
 
+// Raias com tarefa agendada de verdade. Decisão do dono de 03/12/2026: uma raia só, a 2
+// (Claudinho); as raias 1 e 3 ficam no código mas sem tarefa. Raia fora desta lista não acusa
+// "não rodou": sem isso o painel dava 2 alarmes falsos por dia (turno A e B de cada raia parada),
+// e alarme que toca todo dia ensina o dono a ignorar o que importa. O integrador roda na conta
+// da raia 2, então segue ativo. Mesma lista da tabela de `.claude/robo/PROMPTS-DAS-TAREFAS.md`.
+export const RAIAS_ATIVAS = ['2'];
+
 export const INTEGRADOR = {
   id: 'integrador', nome: 'Integrador', marca: '[integrador]',
   branch: /^claude\/robo-integrador-\d{4}-\d{2}-\d{2}$/, espelho: 'claude/robo-salvo-integrador',
