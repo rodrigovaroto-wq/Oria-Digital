@@ -252,8 +252,10 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
      o descarte da linha `RESTAURADO` do 0.4 (commite o quadro antes do reset); (B) atribuir a
      `#r` → commite com a última linha `Reserva: #r parcial` (nunca `fatia k`: a fatia foi
      cortada no meio e não está feita; o `fatias` segue mostrando `FALTA`, e o Plan a termina).
-     Se a `#r` indicada está `[CONCLUÍDA]` ou `FATIAS-OK k/k`, ninguém terminaria a fatia: não
-     commite; siga o caminho "Ambígua" (`[robô] dúvida sobre a sua resposta:`), dizendo isso.
+     Se a `#r` indicada está `[DESCARTADA` (item cancelado: "parar e manter" não manda à main
+     fatia feita depois da ordem de parar), `[CONCLUÍDA]` ou `FATIAS-OK k/k`, ninguém terminaria
+     a fatia: não commite; siga o caminho "Ambígua" (`[robô] dúvida sobre a sua resposta:`),
+     dizendo isso.
      A fatia restaurada já foi tratada: o 0.4 não a classifica de novo neste turno.
      **Bloqueio por FORA respondido com "ampliar"?** Faça a ampliação aqui, **antes** de fechar
      a issue (passo 2, "Ampliar"; a reserva é a `#<r>` citada no corpo do bloqueio, não o
