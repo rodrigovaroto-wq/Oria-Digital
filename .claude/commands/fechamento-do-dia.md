@@ -358,7 +358,7 @@ rede ou ciclo 3 com achados:
    ```
 
 2. **Já houve `dia sem merge` ontem no `<quadro>`?** (a data de ontem:
-   `test -s /tmp/robo-inicio && bash .claude/robo/checkpoint.sh - data "$(( $(cat /tmp/robo-inicio) - 86400 ))"`, do início da
+   `bash .claude/robo/checkpoint.sh - data "$(( $(cat /tmp/robo-inicio 2>/dev/null || date +%s) - 86400 ))"`, do início da
    sessão: a rede que passa da meia-noite veria "ontem" como o dia da própria rede) Então são dois dias seguidos: antes de
    seguir, abra (ou comente no aberto) `Robô: bloqueio — dois dias sem merge <marca>` com os dois
    motivos. A branch não pode crescer sem fundir: até o dono responder, o fechamento não funde
