@@ -213,6 +213,15 @@ trazido conflito resolvido por você. Se der tempo até 05:00, despache os dois 
 Ex.: "Oria integrador: prontos: #350 (integrador). Atualizados com a main, head não revisado:
 #341 (raia 2)." Sem nada nas duas listas e nada pulado por erro → não notifique.
 
+**Registre no PR toda revisão que você despachar sobre um head novo e que passar no critério**
+(com ou sem `ligado`): acrescente ao fim da descrição as duas linhas `ACHADOS: …` literais dos
+revisores e uma linha `Revisado: <SHA completo do head revisado>`, num arquivo em `/tmp` e
+`gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/pulls/<N> -F body=@/tmp/<arquivo>`. O painel do
+dono só mostra "pronto" e só faz merge quando a última linha `Revisado:` é o head (ou só o quadro
+mudou depois dela) e lê o veredito das duas últimas linhas `ACHADOS:`. Sem esse registro, a sua
+revisão não conta para ele: você notifica "prontos" e o painel diz "precisa de nova revisão".
+Edição recusada → diga isso na notificação, junto do PR.
+
 ## 6. Fim
 
 1. O "Salvar e sair do integrador" (passo 4).

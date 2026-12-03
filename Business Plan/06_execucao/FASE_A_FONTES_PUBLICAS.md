@@ -2,7 +2,7 @@
 
 **Detalhe da primeira fase da prioridade definida pelo dono em 24/11/2026.** O plano único continua
 sendo o [`PLANO_DE_EXECUCAO.md`](PLANO_DE_EXECUCAO.md) (K1): ele diz a ordem; este arquivo diz o
-passo a passo da Fase A. **A1 e A2 estão feitas e em produção** (25/11/2026; medidas no Andamento do plano único e no `ESTADO.md`, sessão 138). A3 em andamento: fontes 1 a 3 no repositório (sessão 139); republicação e 1ª execução em produção NÃO CONFERIDAS; fontes 4 a 9 não feitas. A4 e A5 não construídas.
+passo a passo da Fase A. **A situação de cada etapa está na linha "Situação:" logo abaixo do título dela** (§5), e é a fonte que o painel lê. Em 03/12/2026: A1 parcial (restauração feita, cópia diária em DESENVOLVER), A2 feita, A3 em andamento (fontes 1 a 4 em CORRIGIR no Andamento do plano único), A4 e A5 a fazer. Quem fecha uma etapa atualiza essa linha.
 
 ## 1. A ordem que o dono definiu
 
@@ -62,6 +62,8 @@ parecer fonte que rodou e não achou nada).
 
 ### A1 · Cópia de segurança mínima (itens 0.2 e 0.3, versão enxuta)
 
+Situação: PARCIAL — a restauração do zero foi feita (25/11); a cópia diária ainda está em DESENVOLVER no Andamento do plano.
+
 - **O que é:** uma rotina no GitHub Actions, uma vez por dia, que copia o banco e os arquivos do
   Storage, criptografa e guarda como artefato do próprio GitHub por 30 dias. Nenhum fornecedor novo.
 - **Armadilha conhecida:** o papel usado no `pg_dump` precisa enxergar todas as linhas. Um papel só
@@ -75,6 +77,8 @@ parecer fonte que rodou e não achou nada).
 
 ### A2 · Base comum no banco
 
+Situação: FEITO — a 0303 está em produção (24/11).
+
 - **O que é:** três tabelas novas (desenho da Espec. 13 §3 e da Espec. 15 §7):
   - `fonte_externa` (o catálogo): nome, de onde vem, se é oficial, frequência, quando vence;
   - `consulta_externa`: cada consulta, com fonte, alvo, data, validade, custo (zero aqui) e
@@ -87,6 +91,8 @@ parecer fonte que rodou e não achou nada).
   reprovar, com o número de asserts no commit).
 
 ### A3 · Dados de mercado (agendados) — itens 1.C1 a 1.C5
+
+Situação: EM ANDAMENTO — fontes 1 a 4 em CORRIGIR no Andamento; a próxima é a fonte 5 (CVM).
 
 Uma fonte por commit, nesta ordem (as primeiras servem à Fase C):
 
@@ -142,6 +148,8 @@ Uma fonte por commit, nesta ordem (as primeiras servem à Fase C):
 
 ### A4 · Dados da empresa (sob demanda, só CNPJ) — item 1.H2, parte da empresa
 
+Situação: A FAZER
+
 | Fonte | Como | Observação |
 |---|---|---|
 | Cadastro, CNAE, situação e quadro de sócios | BrasilAPI, uma consulta por CNPJ | **Marcada "não oficial"** (decisão 2). Os nomes dos sócios vêm junto e ficam guardados, mas **não são consultados** em outra fonte nesta fase |
@@ -158,6 +166,8 @@ Uma fonte por commit, nesta ordem (as primeiras servem à Fase C):
   "nada encontrado"; qualquer outro 404 continua "falhou".
 
 ### A5 · No portal e no Excel — item 1.C4 e parte do 1.H5
+
+Situação: A FAZER
 
 - **Painel "Fontes públicas"** (equipe): cada fonte com última atualização, estado e próxima rodada.
   Vencida aparece vencida.
