@@ -141,6 +141,25 @@ compartilhado() {
   return 1
 }
 
+# Caminhos que o robô NUNCA muda, nem reservados (decisão do dono, 03/12/2026): as regras dele
+# (`.claude/robo/`, menos os quadros; `.claude/commands/`, `.claude/agents/`, `.claude/hooks/`,
+# `.claude/settings*.json`), os portões que o julgam (`.claude/conhecimento/` menos as fichas e o
+# grafo regerado — o `cobertura.json` é o piso do `conferir.mjs`; `.claude/verificar-*.mjs`; o
+# `.claude/COMANDOS-CANONICOS.md`, espelho do CI), o CI (`.github/`), o `CLAUDE.md`, o painel do
+# dono (`painel/`, que faz merge com o token dele) e a configuração de deploy do portal. Por quê: o
+# robô funde sozinho; mudando a própria regra ou o portão, ele desligaria a trava que o julga, e o
+# merge seguinte passaria com ela desligada. Mudança aqui vira bloqueio, e o dono decide.
+proibido() {
+  case "$1" in
+    .claude/robo/QUADRO.md|.claude/robo/raias/*/QUADRO.md) return 1 ;;
+    .claude/conhecimento/grafo.jsonl|.claude/conhecimento/fichas/*) return 1 ;;
+    .claude/robo/*|.claude/commands/*|.claude/agents/*|.claude/hooks/*|.claude/settings.json|.claude/settings.local.json) return 0 ;;
+    .claude/conhecimento/*|.claude/verificar-*|.claude/COMANDOS-CANONICOS.md) return 0 ;;
+    .github/*|CLAUDE.md|painel/*|portal/vercel.json) return 0 ;;
+  esac
+  return 1
+}
+
 # Arquivos de ACRÉSCIMO: toda raia acrescenta uma entrada (o índice da memória, o registro de
 # decisões). Reservá-los serializava as raias — a primeira que os listasse ganhava todas as
 # colisões enquanto a reserva estivesse aberta (revisor, ciclo 2 das raias). Não contam na
@@ -448,6 +467,7 @@ case "$modo" in
       # plano e o HANDOFF.md não contam na RESERVA (colisao), mas as raias não os editam — quem os
       # escreve é o integrador. Sem esta acusação, o estado-e-handoff (que por definição edita os
       # dois) passava com FORA-OK 0 (revisor, ciclo 1 das raias).
+      proibido "$f" && { echo "FORA $f"; echo "  ($f é proibido ao robô: só o dono muda)"; fora=$((fora + 1)); continue; }
       [ "$f" = .claude/conhecimento/grafo.jsonl ] && continue
       [ "$f" = ESTADO.md ] && so_linha_da_migration && continue
       compartilhado "$f" && { echo "FORA $f"; fora=$((fora + 1)); continue; }   # nem reservado vale
@@ -577,6 +597,8 @@ case "$modo" in
     cancel=""; itens=" "; fora=""; ambigua=""
     while IFS= read -r f; do
       [ -n "$f" ] || continue
+      if proibido "$f"; then fora="$fora$f
+"; continue; fi
       [ "$f" = .claude/conhecimento/grafo.jsonl ] && continue
       [ "$f" = "$quadro" ] && continue
       [ "$f" = .claude/robo/QUADRO.md ] && continue

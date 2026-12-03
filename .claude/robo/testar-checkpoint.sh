@@ -209,6 +209,10 @@ abc1234" \
 - `so-29.txt`')
 ## Descartada
 x" \
+  --arg b33 "$(corpo REGRAS '- `.claude/commands/`
+- `CLAUDE.md`
+- `.claude/conhecimento/cobertura.json`
+- `.claude/conhecimento/fichas/`')" \
   --arg b24 "$(corpo W '- `N8N/lib/d.mjs`')
 nota: ainda não é ## Concluída" \
   '[{number:10,title:"Robô: trabalho — X [raia 1]",body:$b10},
@@ -234,7 +238,8 @@ nota: ainda não é ## Concluída" \
   | map(.user = {login:"rodrigovaroto-wq"})
   + [{number:30,title:"Robô: trabalho — invasor [raia 1]",body:"sem lista",user:{login:"estranho"}},
      {number:31,title:"Robô: bloqueio — invasor",body:"x",user:{login:"estranho"}},
-     {number:32,title:"Robô: trabalho — sem autor [raia 2]",body:"sem lista"}]' > "$GH_ISSUES"
+     {number:32,title:"Robô: trabalho — sem autor [raia 2]",body:"sem lista"}]
+  + [{number:33,title:"Robô: trabalho — regras [raia 2]",body:$b33,user:{login:"rodrigovaroto-wq"}}]' > "$GH_ISSUES"
 novo_remoto
 (cd "$base/c0" && mkdir -p N8N/lib && echo z > N8N/lib/z.mjs && git add -A && git commit -qm lib && git push -q origin main 2>/dev/null)
 clone f2 "$R2"; cd "$base/f2"
@@ -245,7 +250,7 @@ confere "e só ela (a #11 é da mesma raia)" tem "$s" "COLISAO-OK 1"
 s="$(GH_POR_PAGINA=3 bash "$script" raia3 colisao 17 2>&1)"
 confere "reserva mais antiga na página anterior da API ainda colide" tem "$s" "COLIDE #16"
 s="$(GH_POR_PAGINA=3 bash "$script" raia2 reservas 2>&1)"
-confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 17"
+confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 18"
 confere "reserva com '## Descartada' sai como DESCARTADA" tem "$s" "#25 Robô: trabalho — X [raia 2] [DESCARTADA"
 confere "reserva com '## Concluída' no corpo sai como CONCLUÍDA" tem "$s" "#23 Robô: trabalho — V [raia 2] [CONCLUÍDA]"
 confere "e a sem ela, como EM CURSO" tem "$s" "#22 Robô: trabalho — U [raia 2] [EM CURSO]"
@@ -351,7 +356,7 @@ git revert --no-edit "$(git rev-parse HEAD)" >/dev/null
 s="$(cp_ raia2 fatias 25)"; confere "revert do revert (o código voltou) devolve a fatia a FEITA" bash -c '! printf "%s" "$1" | grep -q "FATIA 2 FALTA"' _ "$s"
 inst="$base/instavel"; : > "$inst"
 s="$(GH_POR_PAGINA=3 GH_INSTAVEL="$inst" bash "$script" raia2 reservas 2>&1)"
-confere "paginação instável: relê até duas leituras iguais e não perde reserva" tem "$s" "RESERVAS-OK 17"
+confere "paginação instável: relê até duas leituras iguais e não perde reserva" tem "$s" "RESERVAS-OK 18"
 # Reserva DESCARTADA de outra raia não colide: #25 [raia 2, descartada] tem a.txt; #26 [raia 3] também.
 s="$(cp_ raia3 colisao 26)"; confere "reserva descartada sem fatia a caminho não segura arquivo" tem "$s" "COLISAO-OK 0"
 s="$(cp_ raia3 reservas)"; confere "reservas diz que a descartada sem fatia a caminho está livre" tem "$s" "#25 Robô: trabalho — X [raia 2] [DESCARTADA, livre]"
@@ -433,6 +438,20 @@ echo s > so-29.txt; git add so-29.txt; git commit -qm "parcial
 
 Reserva: #29 parcial"; git push -q origin "HEAD:refs/heads/$R2" 2>/dev/null
 s="$(cp_ raia2 reservas)"; confere "commit 'Reserva: #r parcial' na branch deixa a descartada segura" tem "$s" "#29 Robô: trabalho — B2 [raia 2] [DESCARTADA, segura]"
+
+# Caminho proibido ao robô (decisão do dono, 03/12/2026): a regra dele, o portão e o CLAUDE.md
+# são FORA mesmo reservados (#33 reserva os três); a ficha, reservada, não.
+git reset -q --hard HEAD; git clean -fdq
+mkdir -p .claude/commands .claude/conhecimento/fichas; echo x > .claude/commands/turno.md; echo x > CLAUDE.md
+echo '{}' > .claude/conhecimento/cobertura.json; echo f > .claude/conhecimento/fichas/f.md
+s="$(cp_ "$R2" fora)"
+confere "regra do robô reservada continua FORA" tem "$s" "FORA .claude/commands/turno.md"
+confere "CLAUDE.md reservado continua FORA" tem "$s" "FORA CLAUDE.md"
+confere "piso do conferir (cobertura.json) reservado continua FORA" tem "$s" "FORA .claude/conhecimento/cobertura.json"
+confere "ficha reservada não é FORA" bash -c '! printf "%s" "$1" | grep -q "FORA .claude/conhecimento/fichas"' _ "$s"
+confere "e diz por quê: proibido ao robô" tem "$s" "CLAUDE.md é proibido ao robô"
+s="$(cp_ "$R2" classificar)"; confere "classificar: fatia em regra do robô → FORA, nunca ITEM" tem "$s" "FORA .claude/commands/turno.md"
+rm -r .claude/commands .claude/conhecimento CLAUDE.md
 
 # === placar ========================================================================================
 falhou=0
