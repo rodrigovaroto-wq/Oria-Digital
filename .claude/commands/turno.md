@@ -162,7 +162,7 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    |---|---|
    | `SEM-FOTO`, `IGNORADA` ou `NADA-A-RESTAURAR` | Siga |
    | `AVANCEI` | Havia commits que não subiram. `git push`, e siga |
-   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. **Não termine nem commite antes do passo 0.7**: o dono pode ter cancelado o item dela de noite, e "parar e manter" não manda à main uma fatia feita depois da ordem de parar (revisor, rodada 1 dos ajustes). Depois do 0.7, descubra de que item é a fatia **pelos arquivos dela** (`git status --porcelain`) contra as listas das reservas da sua raia (`bash .claude/robo/checkpoint.sh <sel> reservas`); o "Próximo passo exato" não serve, porque um turno cortado nunca o escreveu. Algum arquivo da fatia está numa reserva `[DESCARTADA` da sua raia, ou em nenhuma reserva `[EM CURSO]` dela (na dúvida) → trate como item cancelado: um corte entre o 0.7 e o descarte não pode fazer a fatia voltar como trabalho, e a fatia descartada se refaz, porque o `fatias` a mostra `FALTA` (revisor, verificação final dos ajustes) → descarte só a fatia, sem levar junto o que você já escreveu no `<quadro>` neste turno: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>` (acrescente `.claude/robo/QUADRO.md` se escreveu nele), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido); senão, termine-a e commite |
+   | `RESTAURADO` | O turno anterior foi cortado no meio de uma fatia, e ela está na árvore. Anote "cortado" na calibração. **Não termine nem commite antes do passo 0.7**: o dono pode ter cancelado o item dela de noite, e "parar e manter" não manda à main uma fatia feita depois da ordem de parar (revisor, rodada 1 dos ajustes). Depois do 0.7, classifique a fatia com `bash .claude/robo/checkpoint.sh <branch> classificar` (ele compara os arquivos dela com as reservas da raia; o "Próximo passo exato" não serve, porque um turno cortado nunca o escreveu, e a comparação em prosa errava os arquivos isentos). `CANCELADA #r` (vale também para cancelamento de um turno anterior: um corte entre o 0.7 e o descarte não pode fazer a fatia voltar como trabalho) → descarte só a fatia, sem levar junto quadro e Fila: primeiro `git commit -m "chore(robo): quadro antes do descarte" -- <quadro>`, acrescentando `.claude/robo/QUADRO.md` se ele aparece no `git status --porcelain` (a foto restaurada pode trazer uma linha da Fila escrita pelo turno cortado), e só então `git reset -q --hard HEAD && git clean -fdq`. O reset puro apagava as decisões do dono registradas em "Respondidas" e a marca "cortado" da calibração, com as issues já fechadas (revisor, rodada 3 dos ajustes; reproduzido). `ITEM #r` → termine-a e commite (linha `Reserva: #r fatia k`). `FORA <arq>` → o fluxo FORA do passo 2. `VARIOS` → commite cada parte com a sua reserva. `SO-ISENTOS` → commite com o quadro. Sem `CLASSIFICAR-OK` → regra 4, sem descartar nada |
    | `CHECKPOINT PAROU` | Regra 4 |
 
    As perguntas abertas não se perdem num descarte, porque elas moram no GitHub (passo 0.7).
@@ -275,7 +275,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    ```
 
    Ele pagina a API (o endpoint mistura PRs e vem do mais novo ao mais antigo), imprime cada
-   reserva com o título, o estado (`[CONCLUÍDA]` ou `[EM CURSO]`) e os caminhos, e termina com
+   reserva com o título, o estado (`[EM CURSO]`, `[CONCLUÍDA]`, `[DESCARTADA, segura]` ou
+   `[DESCARTADA, livre]`) e os caminhos, e termina com
    `RESERVAS-OK <n>`. Sem essa linha, ou com
    `CHECKPOINT PAROU`, pare e notifique: erro não é "nenhuma reserva".
 
@@ -376,7 +377,8 @@ base" (medido pelo revisor, ciclo 1 das raias, num clone `--depth 10`).
    ("reverter X"), que passa pelo fluxo normal de reserva, revisão e merge. As versões que
    revertiam sozinhas acharam, a cada revisão, um jeito novo de deixar meio item na main.
    1. **Primeiro, antes de comentar ou fechar a pergunta**, marque a reserva do item como
-      descartada. Se o `reservas` já a mostra `[DESCARTADA]` (um turno cortado no meio), pule:
+      descartada. Se o `reservas` já a mostra `[DESCARTADA` (com `segura` ou `livre`; um turno cortado no
+      meio), pule:
 
       `gh api repos/rodrigovaroto-wq/Oria-Digital/issues/<r> --jq .body > /tmp/robo-reserva.md && test -s /tmp/robo-reserva.md && printf '\n## Descartada\n%s\n' "<motivo> — decisão da #<n>; o que já entrou fica" >> /tmp/robo-reserva.md && gh api -X PATCH repos/rodrigovaroto-wq/Oria-Digital/issues/<r> -F body=@- --jq .number < /tmp/robo-reserva.md`
 

@@ -341,6 +341,21 @@ s="$(cp_ raia3 colisao 26)"; confere "reserva descartada com fatia fora da main 
 s="$(cp_ raia3 reservas)"; confere "reservas diz que a descartada com fatia a caminho segura" tem "$s" "[DESCARTADA, segura]"
 s="$(cp_ raia2 fatias 13)"; rc=$?; confere "reserva sem fatias numeradas → PAROU 7, não '0/0 feitas'" test "$rc" = 7
 
+# --- classificar: de que item é a fatia restaurada
+clone k2 "$R2"; cd "$base/k2"; git fetch -q origin main
+q2_orig="$(cat .claude/robo/raias/2/QUADRO.md)"
+echo cortado >> .claude/robo/raias/2/QUADRO.md
+mkdir -p "portal/src/app/casos/[id]"; echo p > "portal/src/app/casos/[id]/page.tsx"
+s="$(cp_ "$R2" classificar)"; confere "fatia nos arquivos da reserva em curso → ITEM #18 (o quadro editado não conta)" tem "$s" "ITEM #18"
+a_orig="$(cat a.txt)"; echo z > a.txt
+s="$(cp_ "$R2" classificar)"; confere "arquivo da reserva descartada → CANCELADA #25, mesmo com arquivo de reserva em curso junto" tem "$s" "CANCELADA #25"
+printf "%s\n" "$a_orig" > a.txt; mkdir -p zz; echo z > zz/novo.txt
+s="$(cp_ "$R2" classificar)"; confere "arquivo em nenhuma reserva → FORA, não 'cancelada'" tem "$s" "FORA zz/novo.txt"
+rm -r zz "portal/src/app/casos"
+s="$(cp_ "$R2" classificar)"; confere "só o quadro mudou → SO-ISENTOS" tem "$s" "SO-ISENTOS"
+s="$(GH_FALHA=1 bash "$script" "$R2" classificar 2>&1)"; rc=$?; confere "gh falhando no classificar → exit 7, sem CLASSIFICAR-OK" test "$rc" = 7
+printf '%s\n' "$q2_orig" > .claude/robo/raias/2/QUADRO.md
+
 # === placar ========================================================================================
 falhou=0
 for x in raia1 raias reservas; do

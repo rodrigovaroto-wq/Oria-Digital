@@ -13,6 +13,7 @@
 #   bash .claude/robo/checkpoint.sh <branch> fora        arquivos mudados fora das reservas da raia
 #   bash .claude/robo/checkpoint.sh <raia>   colisao N [todas]  a reserva #N bate em reserva mais antiga (ou em qualquer outra)?
 #   bash .claude/robo/checkpoint.sh <raia>   perguntas   perguntas e bloqueios abertos do robô (paginados)
+#   bash .claude/robo/checkpoint.sh <branch> classificar de que reserva da raia é a fatia na árvore (CANCELADA, ITEM, FORA…)
 #   bash .claude/robo/checkpoint.sh <raia>   reservas    as reservas abertas de todas as raias (paginadas)
 #   bash .claude/robo/checkpoint.sh <raia>   fatias N    quais fatias da reserva #N têm commit vivo (Reserva: #N fatia K)
 #   bash .claude/robo/checkpoint.sh <branch> guardar N   a fatia parada por FORA vai para claude/robo-salvo-bloqueio-N
@@ -101,7 +102,7 @@ case "$raia" in
      quadro=-; marca='[integrador]' ;;
 esac
 case "$modo" in
-  uma|laco|restaurar|fora|guardar)
+  uma|laco|restaurar|fora|guardar|classificar)
     [ "$branch" != - ] || parou "o modo $modo precisa da branch de trabalho, não do seletor '$alvo'" 2 ;;
 esac
 
@@ -525,6 +526,51 @@ case "$modo" in
     printf '%s\n' "$todas" | awk -F'\t' -v livres="$livres" 'NF && !visto[$1]++ { e = ($5 == "concluida" ? "CONCLUÍDA" : ($5 == "descartada" ? (index(livres, " " $1 " ") ? "DESCARTADA, livre" : "DESCARTADA, segura") : "EM CURSO")); printf "#%s %s [%s]\n", $1, $4, e }
       NF { printf "    %s\n", ($3 == "<sem-lista>" ? "(sem lista de arquivos)" : $3) }'
     echo "RESERVAS-OK $(printf '%s\n' "$todas" | awk -F'\t' 'NF { print $1 }' | sort -u | grep -c . || true)"
+    ;;
+  classificar)
+    # De que item é a fatia restaurada (o que está na árvore e não no HEAD)? Comparar caminhos
+    # com pasta e espaço é conta que o Sonnet erraria em prosa; em prosa, a regra 'nenhuma
+    # reserva em curso → na dúvida, cancelado' acertava o quadro, a Fila, a linha da migration
+    # e os arquivos de acréscimo, que nunca estão em reserva, e descartava fatia boa (revisor,
+    # verificação final dos ajustes). Saída, uma linha, depois CLASSIFICAR-OK:
+    #   CANCELADA #r   algum arquivo da fatia cai numa reserva DESCARTADA da raia
+    #   ITEM #r        todos os arquivos (fora os isentos) caem na reserva em curso #r
+    #   FORA <arq>     arquivo em nenhuma reserva da raia (o fluxo FORA do /turno)
+    #   VARIOS #a #b   arquivos de mais de uma reserva em curso
+    #   SO-ISENTOS     só quadro, Fila, acréscimo, grafo ou a linha da migration
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || parou "HEAD em '$(git rev-parse --abbrev-ref HEAD)', esperava '$branch'" 4
+    arvore="$( { git -c core.quotePath=false diff --no-renames --name-only HEAD \
+               && git -c core.quotePath=false ls-files --others --exclude-standard; } )" || parou "git diff da árvore falhou" 7
+    todas="$(reservas_abertas)" || exit 7
+    minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>"')"
+    cancel=""; itens=" "; fora=""
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      [ "$f" = .claude/conhecimento/grafo.jsonl ] && continue
+      [ "$f" = "$quadro" ] && continue
+      [ "$f" = .claude/robo/QUADRO.md ] && continue
+      acrescimo "$f" && continue
+      if [ "$f" = ESTADO.md ] && ! git diff --no-renames -U0 HEAD -- ESTADO.md | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vq 'Migration mais nova'; then continue; fi
+      achou=n
+      while IFS=$'\t' read -r rn _ rc _ re; do
+        [ -n "$rn" ] || continue
+        sobrepoe "$f" "$rc" || continue
+        achou=s
+        if [ "$re" = descartada ]; then cancel="$rn"
+        else case "$itens" in *" #$rn "*) ;; *) itens="$itens#$rn " ;; esac
+        fi
+      done <<< "$minhas"
+      [ "$achou" = s ] || fora="$fora$f
+"
+    done < <(printf '%s\n' "$arvore" | sort -u)
+    n_itens=$(printf '%s' "$itens" | wc -w)
+    if [ -n "$cancel" ]; then echo "CANCELADA #$cancel"
+    elif [ -n "$fora" ]; then printf '%s' "$fora" | sed '/^$/d; s/^/FORA /'
+    elif [ "$n_itens" -gt 1 ]; then echo "VARIOS$itens"
+    elif [ "$n_itens" = 1 ]; then echo "ITEM $(printf '%s' "$itens" | tr -d ' ')"
+    else echo "SO-ISENTOS"
+    fi
+    echo "CLASSIFICAR-OK"
     ;;
   colisao)
     n="${3:?informe o número da issue de reserva}"
