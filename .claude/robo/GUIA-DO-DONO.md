@@ -13,17 +13,18 @@ not enabled for this session" e para em menos de um minuto. Foi medido duas veze
 A causa: as tarefas foram criadas por uma ferramenta que **não guarda o repositório na tarefa**.
 O conserto é recriá-las pela tela do claude.ai, onde você **escolhe o repositório**.
 
-## 2. Recriar as tarefas agendadas — uma conta por vez
+## 2. Recriar as tarefas agendadas — só na conta da raia 2
 
-Faça isto nas três contas. A tabela diz quais tarefas cada conta tem.
+**Decisão de 03/12/2026: uma raia só, a 2 (Claudinho).** A conta pessoal fica livre para você, e
+a raia 3 espera. Crie as tarefas só na conta da raia 2:
 
 | Conta | Agente no painel | Tarefas (horário de São Paulo) |
 |---|---|---|
-| Pessoal | Claude | Turno A 07:40 · Turno B 12:50 · Rede 18:40 |
-| Raia 2 (a conta em que as raias foram montadas) | Claudinho | Turno A 10:10 · Turno B 15:20 · Rede 20:40 · **Integrador 04:00** |
-| Raia 3 (a terceira conta) | Claudão | Turno A 05:10 · Turno B 10:20 · Rede 16:10 |
+| Raia 2 (a conta em que as raias foram montadas) | Claudinho | Turno A 10:10 · Turno B 15:20 · Rede 20:40 · **Integrador 04:00** · **Relatório semanal sexta 05:15** |
+| Pessoal | Claude | **nenhuma** (apague as que existirem) |
+| Raia 3 (a terceira conta) | Claudão | **nenhuma** (apague as que existirem) |
 
-Em cada conta:
+Na conta da raia 2:
 
 1. Entre em **claude.ai/code** com a conta certa.
 2. Abra a área de tarefas agendadas (o menu chama "Rotinas", "Agendadas" ou "Scheduled",
@@ -50,6 +51,43 @@ Em cada conta:
 
 **Nunca deixe duas tarefas da mesma raia ligadas ao mesmo tempo**, nem a antiga e a nova
 juntas: duas sessões na mesma branch perdem trabalho.
+
+## 2b. Antes do primeiro turno — o que só você configura
+
+1. **Vercel, projeto do portal:** mude a branch de produção para `producao` e crie essa branch a
+   partir da `main`. Daí em diante, o merge do robô na `main` **não** põe nada no ar; você avança a
+   `producao` na revisão de sexta, junto com as migrations e o n8n.
+2. **GitHub, Settings → Branches, regra para `main`:** exigir os checks do CI (cada job do
+   `suites.yml` e o "SonarCloud Code Analysis") e "Require branches to be up to date before
+   merging". É a trava que nenhuma instrução falha consegue furar: sem CI verde, o GitHub recusa o
+   merge, venha de quem vier.
+3. **GitHub, Settings → Moderation options → Interaction limits:** "Limit to repository
+   collaborators". O repositório é público; o robô já ignora issue de estranho, e isto fecha a porta
+   também pela plataforma. Dura 6 meses (renovar em junho de 2026). Tornar o repositório privado
+   não é recomendado: o SonarCloud gratuito é só para repositório público.
+
+## 2c. Parar o robô na hora
+
+Abra uma issue com o título **`Robô: PARAR`** — pelo app do GitHub no celular serve. Todo turno,
+fechamento e integrador confere isso no começo, antes de cada commit e antes de cada merge, e para.
+**Feche a issue para religar.** O robô também se pausa sozinho, abrindo essa issue, quando 2 merges
+dele são revertidos em 7 dias (sua regra de parada).
+
+## 2d. Os primeiros dias e a revisão de sexta
+
+- **Merge automático DESLIGADO nos 2 primeiros dias de execução real.** O fechamento para no PR
+  verde e te avisa; você faz o merge. Depois de 2 dias com o fechamento rodando, troque a linha do
+  `.claude/robo/QUADRO.md` para `Merge automático: LIGADO` (por PR).
+- **Sexta, 16:00:** abra a issue `Robô: relatório semanal <data>` (fica pronta às ~06:00). Nela:
+  - a meta (≥ 3 merges e o CI da `main` verde todo dia);
+  - os reverts;
+  - o que entrou;
+  - a memória nova para podar;
+  - a Fila do dono;
+  - o que está na `main` e ainda não está na `producao`.
+
+  As issues `Robô: melhoria proposta` são o autoaprimoramento: o robô propõe, você responde
+  "aprovo", e uma sessão sua aplica com `/autopilot`. Ele nunca muda as próprias regras sozinho.
 
 ## 3. Conferir que funcionou — no painel
 
