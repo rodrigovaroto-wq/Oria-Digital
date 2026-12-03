@@ -106,7 +106,7 @@ export async function montarEstado(gh, agora = Date.now()) {
   const lista = issues.erro ? null : issues;
 
   const reservas = (lista ?? []).filter((i) => i.state === 'open' && tipoDaIssue(i.title) === 'reserva')
-    .map((i) => ({ numero: i.number, titulo: i.title, marca: marcaDoTitulo(i.title), corpo: i.body, estado: estadoDaReserva(i.body) }));
+    .map((i) => ({ numero: i.number, titulo: i.title, marca: marcaDoTitulo(i.title), corpo: i.body, estado: estadoDaReserva(i.body), criada: i.created_at ?? '2000-01-01T00:00:00Z' }));
 
   const prs = await seguro(() => gh.todas('pulls?state=open'));
   if (prs.erro) erros.push(`PRs: ${prs.erro}`);
@@ -151,7 +151,7 @@ export async function montarEstado(gh, agora = Date.now()) {
   }
   // Turno que devia estar rodando e não rodou: alerta, não "parado".
   for (const a of agentes) {
-    if (a.naoRodou) pendencias.push({ tipo: 'alerta', titulo: `${a.nome} não rodou o ${a.naoRodou.nome.toLowerCase()} das ${a.naoRodou.hora}`, agente: a.nome, quando: new Date(a.naoRodou.ini).toISOString(), corpo: 'A janela do turno abriu e não há foto nova no espelho. O turno não começou ou parou no início. Confira a tarefa agendada desta conta.', conversa: [], aguardando: true });
+    if (a.naoRodou) pendencias.push({ tipo: 'alerta', titulo: `${a.nome} não rodou: ${a.naoRodou.nome} das ${a.naoRodou.hora}`, agente: a.nome, quando: new Date(a.naoRodou.ini).toISOString(), corpo: 'A janela do turno abriu e não há foto nova no espelho. O turno não começou ou parou no início. Confira a tarefa agendada desta conta.', conversa: [], aguardando: true });
   }
   for (const a of agentes) {
     if (!a.pr) continue;
@@ -207,54 +207,65 @@ async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes }) {
 
   // Batimento e ação: a última foto no espelho.
   const foto = await seguro(() => gh.get(`commits/${encodeURIComponent(a.espelho)}`));
+  let instanteFoto = null;
   if (foto.erro && (foto.status === 404 || foto.status === 422)) {
     // Espelho que ainda não existe (raia que nunca rodou): sem foto.
     ag.batimento = null; ag.vivo = false; ag.acao = null;
   } else if (foto.erro) {
     ag.erroBatimento = foto.erro; ag.vivo = null; ag.acao = null;
   } else {
+    instanteFoto = Date.parse(foto.commit.committer.date);
     ag.batimento = minutosDesde(foto.commit.committer.date, agora);
     ag.vivo = ag.batimento < VIVO_MIN;
     ag.acao = ag.vivo ? acaoDaFoto(foto.commit.message) : null;
   }
 
-  // Devia estar rodando e não está: a janela de um TURNO abriu há mais de 15 min e não há foto
-  // desde então. A rede e o integrador ficam de fora: eles só fotografam quando há o que fechar e
-  // encerram calados no caso normal — contá-los dava alarme falso todo dia (medido em 03/12/2026,
-  // com os dados reais: as duas redes da noite apareciam como "não rodou").
+  // Não rodou: a janela de um TURNO abriu há mais de 15 min e NENHUMA foto saiu desde que ela
+  // abriu. Foto dentro da janela e depois silêncio é turno que rodou e terminou (hora-limite em
+  // S+4h20, "sem item possível"): a 1ª versão olhava só "foto velha" e acusava isso todo dia nos
+  // 25 min finais da janela (revisor, 2º ciclo). A rede e o integrador ficam de fora: só
+  // fotografam quando há o que fechar (dava 2 alarmes falsos por noite com os dados reais).
   const j = janelaAtual(a.agenda, agora);
-  if (j && /^Turno/.test(j.nome) && ag.vivo === false && agora - j.ini > VIVO_MIN * 60e3) ag.naoRodou = j;
+  if (j && /^Turno/.test(j.nome) && ag.vivo === false && agora - j.ini > VIVO_MIN * 60e3
+      && (instanteFoto === null || instanteFoto < j.ini)) ag.naoRodou = j;
 
   // Branch de trabalho ativa: a mais recente que casa com o padrão da raia.
   ag.branch = Array.isArray(branches) ? branches.filter((b) => a.branch.test(b)).sort().at(-1) ?? null : null;
 
-  // Commits da branch (até 500, para as fatias de reserva que atravessam dias).
-  let commits = [];
+  // Últimos commits da branch (só a 1ª página: é o que a tela mostra).
   if (ag.branch) {
+    const cs = await seguro(() => gh.get(`commits?sha=${encodeURIComponent(ag.branch)}&per_page=6`));
+    if (cs.erro) ag.semLeitura.push('commits');
+    ag.commits = cs.erro ? { erro: cs.erro } : cs
+      .filter((c) => !/^Merge /.test(c.commit.message))
+      .slice(0, 5)
+      .map((c) => ({ sha: c.sha.slice(0, 7), msg: c.commit.message.split('\n')[0], min: minutosDesde(c.commit.committer.date, agora) }));
+  } else ag.commits = [];
+
+  // Reserva em curso do agente, mais nova, e as fatias dela. Os commits que importam são os feitos
+  // DEPOIS que a reserva abriu (`since`): quase sempre 1 página. Ler 5 páginas por agente a cada
+  // minuto custava ~3.000 chamadas/h por aba e estourava a cota do token (revisor, 2º ciclo). Sem
+  // branch (PR integrado, branch apagada), as fatias feitas estão na main: lê a main, senão a
+  // reserva aparecia "0/N feitas" até o 1º push do turno seguinte.
+  const r = reservas.filter((x) => x.marca === a.marca && x.estado === 'em-curso').sort((x, y) => y.numero - x.numero)[0];
+  if (r) {
+    const ref = ag.branch ?? 'main';
     const cs = await seguro(async () => {
       const t = [];
       for (let p = 1; p <= 5; p++) {
-        const pg = await gh.get(`commits?sha=${encodeURIComponent(ag.branch)}&per_page=100&page=${p}`);
+        const pg = await gh.get(`commits?sha=${encodeURIComponent(ref)}&since=${encodeURIComponent(r.criada)}&per_page=100&page=${p}`);
         t.push(...pg);
         if (pg.length < 100) break;
       }
       return t;
     });
-    if (cs.erro) ag.semLeitura.push('commits');
-    commits = cs.erro ? null : cs;
-  }
-  ag.commits = commits === null ? { erro: 'não consegui ler os commits da branch' } : commits
-    .filter((c) => !/^Merge /.test(c.commit.message))
-    .slice(0, 5)
-    .map((c) => ({ sha: c.sha.slice(0, 7), msg: c.commit.message.split('\n')[0], min: minutosDesde(c.commit.committer.date, agora) }));
-
-  // Reserva em curso do agente, mais nova.
-  const r = reservas.filter((x) => x.marca === a.marca && x.estado === 'em-curso').sort((x, y) => y.numero - x.numero)[0];
-  ag.reserva = r ? {
-    numero: r.numero,
-    item: /—\s*(.+?)\s*\[(raia \d|integrador)\]\s*$/.exec(r.titulo)?.[1] ?? r.titulo,
-    fatias: commits === null ? { erro: 'não consegui ler os commits da branch' } : fatiasDaReserva(r.corpo, r.numero, commits),
-  } : null;
+    if (cs.erro) ag.semLeitura.push('fatias');
+    ag.reserva = {
+      numero: r.numero,
+      item: /—\s*(.+?)\s*\[(raia \d|integrador)\]\s*$/.exec(r.titulo)?.[1] ?? r.titulo,
+      fatias: cs.erro ? { erro: cs.erro } : fatiasDaReserva(r.corpo, r.numero, cs),
+    };
+  } else ag.reserva = null;
 
   // PR aberto da branch, só se vier DESTE repositório (num repo público, um fork pode abrir PR de
   // uma branch com o mesmo nome).
@@ -266,6 +277,8 @@ async function montarAgente(gh, a, { reservas, prs, branches, agora, fontes }) {
     const checks = runs.erro ? { erro: runs.erro } : runs.check_runs.map((c) => ({
       nome: c.name, estado: c.status !== 'completed' ? 'rodando' : c.conclusion === 'success' ? 'ok' : (c.conclusion === 'skipped' || c.conclusion === 'neutral') ? 'pulado' : 'falhou',
     }));
+    // Falha na leitura do PR ou do status não pode virar "em andamento" calado.
+    if (det.erro || st.erro || runs.erro) ag.semLeitura.push('detalhe do PR');
     const tudoOk = Array.isArray(checks) && checks.length > 0 && checks.every((c) => c.estado === 'ok' || c.estado === 'pulado')
       && !st.erro && st.state === 'success';
     ag.pr = {

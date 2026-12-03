@@ -46,13 +46,18 @@ test('plano real: cada fase tem itens, e a Fase 4 (Situação na 4ª coluna) nã
   assert.equal(new Set(itens.map((i) => i.id)).size, itens.length, 'item repetido');
 });
 
-test('Fase A: vale a última linha do andamento — A2 feita; A1 parcial (restauração FEITO, cópia diária ainda DESENVOLVER)', () => {
-  const a = itensFaseA(ler(FASE_A), ler(PLANO));
-  assert.ok(a.length >= 5);
-  assert.equal(a.find((i) => i.id === 'A2').situacao, 'FEITO');
-  assert.equal(a.find((i) => i.id === 'A1').situacao, 'PARCIAL');
-  const sint = 'x\n| 1/12 | Fase A, A9 (y) | FEITO | z |\n| 2/12 | Fase A, A9 (y) | CORRIGIR | z |';
-  assert.equal(itensFaseA('### A9 · Teste\n', sint)[0].situacao, 'PARCIAL', 'regressão depois de FEITO não pode continuar feita');
+test('Fase A: último estado de CADA PARTE; feita só com todas as partes FEITO', () => {
+  // Real: A2 tem duas linhas, ambas FEITO. (A1 não é afirmada contra o plano real: o estado dela
+  // muda quando a cópia diária for registrada, e o teste afirma comportamento, não o dia de hoje.)
+  assert.equal(itensFaseA(ler(FASE_A), ler(PLANO)).find((i) => i.id === 'A2').situacao, 'FEITO');
+  const fase = '### A9 · Teste\n';
+  const linha = (parte, est) => `| 1/12 | Fase A, A9 ${parte} | ${est} | z |`;
+  const sit = (...ls) => itensFaseA(fase, ls.join('\n'))[0].situacao;
+  assert.equal(sit(linha('(fontes 1 a 3)', 'CORRIGIR'), linha('(fonte 4)', 'CORRIGIR'), linha('(fonte 5)', 'FEITO')), 'PARCIAL', 'fonte 5 feita não fecha a etapa');
+  assert.equal(sit(linha('(restauração)', 'FEITO'), linha('(cópia diária)', 'DESENVOLVER')), 'PARCIAL');
+  assert.equal(sit(linha('(y)', 'FEITO'), linha('(y)', 'CORRIGIR')), 'CORRIGIR', 'regressão da mesma parte desfaz o FEITO');
+  assert.equal(sit(linha('(a)', 'FEITO'), linha('(b)', 'FEITO')), 'FEITO');
+  assert.equal(sit(), '');
 });
 
 test('item numerado FEITO no plano real é lido como feito (0.13, escrito "**FEITO (24/11/2026).**")', () => {
@@ -136,7 +141,8 @@ function rotasBase(extra = {}) {
     'GET git/matching-refs/heads/claude/robo-': [{ ref: 'refs/heads/claude/robo-2026-12-03' }, { ref: 'refs/heads/claude/robo-salvo' }],
     'GET contents/.claude/robo/QUADRO.md?ref=main': { content: b64('Merge automático: DESLIGADO\n\n## Fila do dono\n\n- [ ] aplicar 0305\n') },
     'GET commits/claude%2Frobo-salvo': commit('foto 2026-12-03 12:55 de claude/robo-2026-12-03\n\n[acao: corrigindo]', '2026-12-03T15:55:00Z'),
-    'GET commits?sha=claude%2Frobo-2026-12-03&per_page=100&page=1': [commit('feat: a\n\nReserva: #331 fatia 1', '2026-12-03T15:00:00Z')],
+    'GET commits?sha=claude%2Frobo-2026-12-03&per_page=6': [commit('feat: a\n\nReserva: #331 fatia 1', '2026-12-03T15:00:00Z')],
+    'GET commits?sha=claude%2Frobo-2026-12-03&since=*': [commit('feat: a\n\nReserva: #331 fatia 1', '2026-12-03T15:00:00Z')],
     'GET contents/.claude/robo/QUADRO.md?ref=claude%2Frobo-2026-12-03': { content: b64('# Quadro da raia 1') },
     [`GET contents/${PLANO.split('/').map(encodeURIComponent).join('/')}?ref=main`]: { content: b64(ler(PLANO)) },
     [`GET contents/${FASE_A.split('/').map(encodeURIComponent).join('/')}?ref=main`]: { content: b64(ler(FASE_A)) },
@@ -178,6 +184,26 @@ test('estado: agente vivo pela foto, ação, tarefa com fatias, pergunta aguarda
   assert.deepEqual(e.filaDono, ['aplicar 0305']);
   assert.ok(e.pendencias.some((x) => x.tipo === 'producao' && x.titulo === 'aplicar 0305'));
   assert.ok(Array.isArray(e.plano) && e.plano.find((f) => f.id === 'A').total >= 5);
+});
+
+test('"não rodou" só sem foto desde que a janela abriu: turno que rodou e terminou não é alerta', async () => {
+  // 15:30 UTC = 12:30 SP, ainda na janela do turno A da raia 1 (07:40–12:40). Foto às 12:00 SP
+  // (Salvar e sair na hora-limite) → terminou, não "não rodou".
+  const foto = (iso) => ({ 'GET commits/claude%2Frobo-salvo': commit('foto de claude/robo-2026-12-03', iso) });
+  const terminou = await montarEstado(falso(rotasBase(foto('2026-12-03T15:00:00Z'))).gh, Date.parse('2026-12-03T15:30:00Z'));
+  assert.equal(terminou.agentes.find((a) => a.id === 'claude').naoRodou, undefined);
+  // Última foto de ontem → não rodou hoje.
+  const ontem = await montarEstado(falso(rotasBase(foto('2026-12-02T20:00:00Z'))).gh, Date.parse('2026-12-03T15:30:00Z'));
+  assert.equal(ontem.agentes.find((a) => a.id === 'claude').naoRodou?.nome, 'Turno A');
+});
+
+test('sem branch (PR integrado e branch apagada), as fatias saem da main, não "0/N feitas"', async () => {
+  const { gh } = falso(rotasBase({
+    'GET git/matching-refs/heads/claude/robo-': [{ ref: 'refs/heads/claude/robo-salvo' }],
+    'GET commits?sha=main&since=*': [commit('feat: a\n\nReserva: #331 fatia 1', '2026-12-03T15:00:00Z'), commit('feat: b\n\nReserva: #331 fatia 2', '2026-12-03T15:10:00Z')],
+  }));
+  const e = await montarEstado(gh, AGORA);
+  assert.deepEqual(e.agentes.find((a) => a.id === 'claude').reserva.fatias.map((f) => f.feita), [true, true]);
 });
 
 test('quadro compartilhado ilegível entra em erros (a fila do dono não some calada)', async () => {

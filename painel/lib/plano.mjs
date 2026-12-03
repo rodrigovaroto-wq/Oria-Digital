@@ -34,19 +34,28 @@ export function itensDoPlano(texto) {
 }
 
 // Fase A: as etapas A1…A5 vêm dos títulos "### A1 · Nome" do arquivo da fase; a situação vem das
-// linhas "Fase A, A<n> … | ESTADO |" da seção "Andamento" do plano, que é um registro só de
-// acréscimo. Vale a ÚLTIMA linha da etapa: "alguma linha diz FEITO" nunca desfazia uma regressão,
-// e marcava a A1 feita com a cópia diária ainda DESENVOLVER (linha 412, medido em 03/12/2026).
-// Alguma linha FEITO e a última não → "PARCIAL".
+// linhas "Fase A, A<n> <parte> | ESTADO |" da seção "Andamento" do plano, um registro só de
+// acréscimo em que cada linha fala de uma PARTE da etapa (A1: restauração, cópia diária; A3: uma
+// linha por fonte). Vale o último estado de cada parte: FEITO só se todas as partes registradas
+// estão FEITO; alguma FEITO → PARCIAL; senão, o último estado registrado.
+// Por que não "a última linha": a fonte 5 da A3 registrada FEITO fazia a A3 inteira feita com as
+// fontes 1–4 ainda CORRIGIR (revisor, 2º ciclo); e "alguma linha FEITO" dava A1 feita com a cópia
+// diária DESENVOLVER (1º ciclo).
+// TETO CONHECIDO: parte ainda não registrada no Andamento é invisível — a A3 com as fontes
+// registradas todas FEITO e a fonte 6 sem linha sairia FEITO. Subir: ler as partes esperadas da
+// tabela da etapa no arquivo da fase.
 export function itensFaseA(textoFase, textoPlano) {
   const itens = [];
   for (const m of textoFase.matchAll(/^### (A\d) · ([^\n(]+?)(?:\s*\(|\s*—|\n|$)/gm)) {
     itens.push({ id: m[1], fase: 'A', nome: m[2].trim(), situacao: '' });
   }
   for (const it of itens) {
-    const re = new RegExp(`Fase A, ${it.id}\\b[^|]*\\|\\s*([A-ZÁÉÍÓÚÇ]+)\\s*\\|`, 'g');
-    const sits = [...textoPlano.matchAll(re)].map((x) => x[1]);
-    it.situacao = sits.at(-1) === 'FEITO' ? 'FEITO' : sits.includes('FEITO') ? 'PARCIAL' : (sits.at(-1) ?? '');
+    const re = new RegExp(`Fase A, ${it.id}\\b([^|]*)\\|\\s*([A-ZÁÉÍÓÚÇ]+)\\s*\\|`, 'g');
+    const porParte = new Map();
+    let ultimo = '';
+    for (const x of textoPlano.matchAll(re)) { porParte.set(x[1].trim().toLowerCase(), x[2]); ultimo = x[2]; }
+    const estados = [...porParte.values()];
+    it.situacao = !estados.length ? '' : estados.every((e) => e === 'FEITO') ? 'FEITO' : estados.includes('FEITO') ? 'PARCIAL' : ultimo;
   }
   return itens;
 }

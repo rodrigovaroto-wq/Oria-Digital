@@ -477,7 +477,7 @@ function paginaAgente(a) {
   const prox = proximaExecucao(a);
   return `<section class="page"><div class="page-h"><h1>${esc(a.nome)}</h1>${chipAgente(a)}</div>
     ${topoErros()}${a.erroBatimento ? erroBox(a.erroBatimento) : ""}${a.semLeitura?.length ? erroBox(`sem leitura de ${a.semLeitura.join(", ")}; o que aparece abaixo pode estar incompleto`) : ""}
-    ${a.naoRodou ? `<div class="errbox">O ${esc(a.naoRodou.nome.toLowerCase())} das ${esc(a.naoRodou.hora)} devia estar rodando e não há foto nova. O turno não começou ou parou no início. Confira a tarefa agendada desta conta.</div>` : ""}
+    ${a.naoRodou ? `<div class="errbox">${esc(a.naoRodou.nome)} das ${esc(a.naoRodou.hora)}: devia estar rodando e não há foto nova. O turno não começou ou parou no início. Confira a tarefa agendada desta conta.</div>` : ""}
     <div class="now-grid">
       <div class="block kv"><h3>Agora</h3>${chipAcao(a)}<span class="v">${esc(a.reserva?.item ?? "Sem tarefa")}</span></div>
       <div class="block kv"><h3>Última foto</h3><span class="v">${a.batimento == null ? "Nenhuma ainda" : a.batimento < 60 ? `há ${a.batimento} min` : `há ${Math.round(a.batimento / 60)} h`}</span><span class="muted small">${a.branch ? `Branch ${esc(a.branch)}` : "Sem branch de trabalho"}</span></div>
@@ -528,11 +528,26 @@ function lateral() {
   for (const a of estado.agentes) { const s = document.querySelector(`[data-st="${a.id}"]`); if (s) s.className = `st ${a.vivo === null || a.naoRodou ? "bad" : a.vivo ? "ok" : "stop"}`; }
   $("#mergeAuto").textContent = estado.mergeAutomatico == null ? "Merge automático: sem leitura" : `Merge automático ${estado.mergeAutomatico ? "ligado" : "desligado"}`;
   $("#upd").textContent = `Atualizado às ${horaSP(new Date(estado.agora))}`;
+  $("#upd").style.color = "";
 }
 
+// Falha de atualização depois da 1ª carga não pode deixar a tela velha parecer atual (regra 7):
+// a faixa vermelha diz desde quando os dados são velhos.
+let falhaDesde = null;
 async function carregar() {
-  try { estado = await api("estado"); lateral(); desenhar(); }
-  catch (e) { if ($("#login").hidden && !estado) $("#conteudo").innerHTML = `<section class="page">${erroBox(e.message)}</section>`; }
+  if (document.hidden && estado) return;   // aba escondida não gasta a cota do token
+  try {
+    estado = await api("estado"); falhaDesde = null; lateral(); desenhar();
+  } catch (e) {
+    if (!$("#login").hidden) return;
+    falhaDesde ??= new Date();
+    if (!estado) { $("#conteudo").innerHTML = `<section class="page">${erroBox(e.message)}</section>`; return; }
+    $("#upd").textContent = `Sem atualizar desde ${horaSP(new Date(estado.agora))}`;
+    $("#upd").style.color = "var(--bad)";
+    desenhar();
+    const p = $("#conteudo .page");
+    if (p) p.insertAdjacentHTML("afterbegin", `<div class="errbox">Não consegui atualizar (${esc(e.message)}). Os dados abaixo são de ${horaSP(new Date(estado.agora))} e podem estar velhos.</div>`);
+  }
 }
 
 document.addEventListener("click", async (e) => {
@@ -561,6 +576,7 @@ document.addEventListener("click", async (e) => {
 });
 addEventListener("hashchange", () => { scrollTo(0, 0); desenhar(); });
 addEventListener("focus", carregar);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
 setInterval(carregar, 60000);
 carregar();
 </script>
