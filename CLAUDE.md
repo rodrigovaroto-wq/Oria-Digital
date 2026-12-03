@@ -111,6 +111,11 @@ assina: o PR tem 8 checks, e ele troca a assinatura por uma conferida agendada (
 
 ## Antes de codar
 
+**O robô (raia 2) trabalha neste mesmo repositório.** Antes de editar, rode
+`bash .claude/robo/checkpoint.sh raia2 reservas` e não toque arquivo de reserva `[EM CURSO]`. Ele,
+por sua vez, trata como ocupado todo arquivo do seu PR aberto ou da sua branch das últimas 48 h.
+Para pará-lo: abra uma issue com o título `Robô: PARAR` (fechá-la religa).
+
 Pedido aberto (mais de uma leitura razoável) → `Arquitetura do Sistema/5 Prompts/` primeiro, código depois.
 Bug → causa raiz antes de qualquer correção; três correções falhas seguidas param a linha e
 questionam a arquitetura, não tentam a quarta. **Antes de editar uma função, liste TODOS os
