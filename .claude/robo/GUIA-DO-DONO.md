@@ -63,7 +63,7 @@ juntas: duas sessões na mesma branch perdem trabalho.
    merge, venha de quem vier.
 3. **GitHub, Settings → Moderation options → Interaction limits:** "Limit to repository
    collaborators". O repositório é público; o robô já ignora issue de estranho, e isto fecha a porta
-   também pela plataforma. Dura 6 meses (renovar em junho de 2026). Tornar o repositório privado
+   também pela plataforma. Dura 6 meses (renovar em 03/06/2027). Tornar o repositório privado
    não é recomendado: o SonarCloud gratuito é só para repositório público.
 
 ## 2c. Parar o robô na hora

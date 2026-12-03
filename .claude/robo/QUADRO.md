@@ -58,7 +58,7 @@ Nenhuma.
 - [ ] 2026-12-03 — GitHub, Settings → Branches, regra para `main`: exigir os checks do CI
       (cada job do `suites.yml` e o Sonar) e "branch atualizada antes do merge".
 - [ ] 2026-12-03 — GitHub, Settings → Moderation → Interaction limits: limitar issues e
-      comentários a colaboradores. Dura 6 meses: renovar em 2026-06-03.
+      comentários a colaboradores. Dura 6 meses: renovar em 2027-06-03.
 - [ ] 2026-12-03 — Toda sexta, 16:00: a revisão semanal pela issue `Robô: relatório semanal`
       (merges, meta, reverts, poda da memória, calibração, melhorias propostas).
 - [ ] 2026-12-02 — GitHub, Branches: apagar `claude/robo-teste-proxy`, que sobrou de um teste

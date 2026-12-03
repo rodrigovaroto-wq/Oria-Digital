@@ -326,8 +326,8 @@ robô parado em 02/12 sem ninguém saber.
      fases e portões até o G1 (§2 a §5) e o "Andamento" (§12). O alvo do robô é o **MVP = os
      portões G0 e G1** (decisão do dono, 03/12/2026), na ordem da §0. A linha "Próximos 2 passos"
      pode estar velha: a situação de cada item é a do Andamento e da coluna "Situação";
-   - a saída de `bash .claude/robo/checkpoint.sh <sel> fila` (os itens de produção que esperam o
-     dono; sem `FILA-OK` → pare e notifique);
+   - a saída de `bash .claude/robo/checkpoint.sh <sel> fila` (os itens da Fila que uma raia escreveu e
+     ainda esperam o dono; sem `FILA-OK` → pare e notifique);
    - a saída de `bash .claude/robo/checkpoint.sh <sel> ocupados` (arquivos das sessões do dono:
      PR aberto ou branch empurrada nas últimas 48 h; sem `OCUPADOS-OK` → pare e notifique);
    - se o `<quadro>` tem `dia sem merge` com a data de hoje (`checkpoint.sh - data`) ou de ontem
@@ -364,7 +364,9 @@ robô parado em 02/12 sem ninguém saber.
      - **nunca** item cujo trabalho esteja num caminho proibido ao robô (`.claude/robo/` menos os
        quadros, `.claude/commands/`, `.claude/agents/`, `.claude/hooks/`, `.claude/settings*.json`,
        `.claude/conhecimento/` menos fichas e grafo, `.claude/verificar-*`,
-       `.claude/COMANDOS-CANONICOS.md`, `.github/`, `CLAUDE.md`, `painel/`, `portal/vercel.json`).
+       `.claude/COMANDOS-CANONICOS.md`, `.github/`, todo `CLAUDE.md`, `painel/`, `portal/vercel.json`,
+       `.sonarcloud.properties`, `portal/eslint.config.mjs`, as skills e a config de MCP do projeto, a ficha
+       `robo-*` e a linha `Merge automático:` do QUADRO).
        Item que precise deles (um job novo no CI, por exemplo) vira pergunta ao dono;
      - item que depende de pessoa, contrato, decisão ou produção vira pergunta ou "Fila do
        dono", nunca palpite;

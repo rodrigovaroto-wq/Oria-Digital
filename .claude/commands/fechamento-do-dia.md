@@ -65,6 +65,9 @@ git push origin HEAD && test -z "$(git status --porcelain)" && echo pronto
 **Rede (raia 1: 18:40).** Faça só o que está aqui. Não rode o passo 0 do `/turno` inteiro: ele
 cria branch quando não há nenhuma.
 
+0. **Pausa, antes de tudo:** `bash .claude/robo/checkpoint.sh <sel> pausa`, com a tabela do
+   `/turno` passo 0.0. Sem isto a rede restaurava, fundia a main, abria o PR e despachava dois
+   Opus toda noite da pausa, e só parava no passo 5.0 (revisor, 03/12/2026).
 1. `date +%s > /tmp/robo-inicio` e o batimento (`/turno` passo 0.1).
    - Menos de 15 min → o turno B passou da parada dura. Notifique e encerre.
 2. Liste e classifique as branches como no `/turno` passo 0.2. Sem `LISTA-OK`, é erro: pare e
@@ -355,7 +358,8 @@ rede ou ciclo 3 com achados:
    ```
 
 2. **Já houve `dia sem merge` ontem no `<quadro>`?** (a data de ontem:
-   `bash .claude/robo/checkpoint.sh - data "$(( $(date +%s) - 86400 ))"`) Então são dois dias seguidos: antes de
+   `test -s /tmp/robo-inicio && bash .claude/robo/checkpoint.sh - data "$(( $(cat /tmp/robo-inicio) - 86400 ))"`, do início da
+   sessão: a rede que passa da meia-noite veria "ontem" como o dia da própria rede) Então são dois dias seguidos: antes de
    seguir, abra (ou comente no aberto) `Robô: bloqueio — dois dias sem merge <marca>` com os dois
    motivos. A branch não pode crescer sem fundir: até o dono responder, o fechamento não funde
    (passo 2.7) e o Plan só continua a reserva em curso (`/turno` passo 1.1).
