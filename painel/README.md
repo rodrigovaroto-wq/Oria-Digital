@@ -6,7 +6,9 @@ separado do portal do cliente.
 
 ## Como funciona
 
-- **Atualiza sozinho.** A página pede `/api/estado` ao abrir, a cada minuto e quando volta ao foco.
+- **Atualiza sozinho.** A página pede `/api/estado` ao abrir e, depois, no máximo uma vez por minuto
+  por aba: quando o minuto vence, ou quando você volta para a janela depois dele. Ação sua
+  (responder, comandar, merge) recarrega na hora.
   Cada pedido lê o GitHub na hora: issues `Robô:` e `Dono: comando`, PRs, branches, fotos dos
   espelhos, quadros e o plano. Não há cópia nem cache para envelhecer.
 - **O token fica no servidor.** As rotas em `api/` falam com o GitHub. O navegador recebe só os
@@ -106,16 +108,26 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
   distribuído, a defesa é a senha longa. Para subir esse teto, guardar a contagem num banco.
 - **Horários fixos no código.** Os horários de cada agente estão em `lib/config.mjs`, iguais aos da
   ficha `robo-em-turnos` (o integrador roda às 04:00). Mudança de horário é PR nos dois lugares.
-- **Custo por carga** (medido em 03/12/2026 e recontado com as regras 5–6 e o PR por branch): 13
-  chamadas ao GitHub com tudo parado. Cada agente ativo, com branch, reserva e PR aberto, soma até
-  9 (o PR é consultado pela branch, e a avaliação lê checks, status, `suites.yml` do head e até dois
-  `compare`): com as três raias assim, cerca de 40. Soma-se
-  ainda 1 por pergunta, bloqueio, alerta ou comando aberto — 2 se a conversa passar de 100
-  comentários; acima de 200 ela aparece como "sem leitura" (teto contra spam de estranho no repo
-  público).
-  Comando fechado não lê comentários, e só entram os 20 comandos mais recentes. Com 1 aba visível
-  e carga a cada minuto, são cerca de 2.500 chamadas por hora. No pior caso de spam (20 conversas abertas com mais de 100 comentários cada), cerca de 80 por carga, 4.800 por hora: no limite das 5.000. Se a cota apertar, a tela mostra o erro do GitHub, não dado velho como novo, abaixo das 5.000 do token. Aba
-  escondida não carrega, e duas cargas nunca rodam juntas.
+- **Custo por carga e cota** (medido em 03/12/2026: contra o GitHub real, e contra o GitHub falso
+  com `montarEstado` para os cenários cheios).
+  - **A cota é do dono, não do token.** O GitHub dá 5.000 chamadas por hora por usuário, somando
+    todos os tokens e apps que agem em nome dele. Os robôs agem como o dono e gastam do mesmo balde
+    (o app deles tem teto de 15.000, e o que ele gasta reduz o que sobra para o token do painel).
+  - **Por carga:** 13 chamadas hoje, com nenhum robô ativo (medido no GitHub real). 49 com as 3
+    raias e o integrador ativos, cada um com branch, reserva e PR aberto. Some 1 por pergunta,
+    bloqueio, alerta ou comando aberto: com 5 pendências e 20 comandos, 74.
+  - **Conversa com 100 ou mais comentários não é lida** e aparece como "sem leitura", sem custar
+    chamada (a contagem já vem na lista de issues). Spam de estranho no repositório público passa
+    a baratear a carga: as mesmas 25 conversas com spam custam 49, não 99.
+  - **Por hora:** no máximo 60 cargas por aba (a regra de 1 por minuto tem teste). Com 1 aba:
+    780/h hoje, 2.940/h num dia cheio, 4.440/h no pior caso medido (dia cheio + 25 conversas).
+  - **O que ainda passa da cota:** duas abas visíveis ao mesmo tempo num dia cheio (5.880/h), ou
+    os robôs gastando muito na mesma hora. Aí a tela mostra a faixa vermelha com o erro do GitHub
+    e a hora dos dados, o botão de merge recusa, e tudo volta sozinho em até 1 hora. Nada velho
+    aparece como novo. Aba escondida não carrega, e duas cargas nunca rodam juntas.
+  - **Requisição condicional (ETag, 304) não é usada.** O 304 não conta na cota, mas a função da
+    Vercel não guarda nada entre chamadas, e guardar as etiquetas pediria um banco. Subir se a
+    cota apertar no uso real.
 
 ## Testes
 
@@ -123,7 +135,7 @@ O `vercel.json` só constrói a `main`: branch de robô não gera deploy deste p
 node --test 'painel/test/*.test.mjs'
 ```
 
-São 31 testes, contra um GitHub falso, sem rede. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
+São 32 testes, contra um GitHub falso, sem rede, cobrindo 41 proteções. Medido em 03/12/2026, no código deste PR: desligar uma proteção por
 vez reprova testes assim:
 
 | Proteção desligada | Testes reprovados |
@@ -162,8 +174,9 @@ vez reprova testes assim:
 | Issues abertas filtradas pelo dono na consulta | 3 |
 | Selo da tela pela mesma avaliação do botão | 1 |
 | Veredito do ciclo mais recente (duas últimas linhas) | 1 |
-| Conversa paginada até o fim | 1 |
 | Issues fechadas só do dono | 5 |
 | Issues ilegíveis não viram "1 bloqueio" (regra e selo da tela) | 1 + 1 |
-| Comentários com teto de 2 páginas (cota) | 1 |
+| Conversa com 100+ comentários não é lida e não custa chamada (cota) | 1 |
+| Página de comentários que volta cheia = "sem leitura" | 1 |
+| No máximo 1 carga automática por minuto por aba | 1 |
 | Comando com comentários ilegíveis = "sem leitura" | 1 |

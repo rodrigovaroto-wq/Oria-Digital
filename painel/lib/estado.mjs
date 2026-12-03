@@ -138,17 +138,26 @@ export async function montarEstado(gh, agora = Date.now()) {
     agentes.push(await montarAgente(gh, a, { reservas, branches, agora, fontes, bloqueios: issues.erro ? null : (bloqueiosPorMarca[a.marca] ?? 0) + semMarca }));
   }
 
-  // Paginado, com o teto que vira erro: num repo público, 100 comentários de estranho empurravam a
-  // fala do dono e a do robô para fora da 1ª página, e "aguardando" saía trocado sem erro
-  // (revisor de segurança, 6º ciclo, MÉDIO). Teto de 2 páginas, não 5: com 5, spam de 400+
-  // comentários em ~12 issues abertas somava +48 chamadas por carga e passava das 5.000/h do token
-  // (revisor de segurança, 7º ciclo, MÉDIO). Com 2, o pior caso é +1 por issue aberta (README).
-  const comentariosDe = async (n) => seguro(() => gh.todas(`issues/${n}/comments`, 2));
+  // Uma página só, decidida pela contagem que a issue JÁ traz (`comments`), sem chamada extra.
+  // Histórico: no 6º ciclo a conversa passou a ser paginada (100 comentários de estranho empurravam
+  // a fala do dono e a do robô para fora da 1ª página), e no 7º ganhou teto de 2 páginas. O 8º
+  // mediu o pior caso com o GitHub falso: 49 chamadas por carga com as 4 raias ativas, 99 com spam
+  // em 25 conversas abertas — 5.940/h com 1 aba, acima das 5.000/h que o dono divide com os robôs
+  // (a cota é por usuário). Com 100 ou mais comentários, a conversa fica "sem leitura" e não custa
+  // nada; o spam passa a baratear a carga (99 → 49). A maior conversa real do dono tem 2 comentários.
+  // Página que volta cheia é conversa que cresceu entre a lista e a leitura: também "sem leitura",
+  // porque a fala mais nova pode ter ficado de fora (regra 1).
+  const comentariosDe = async (i) => seguro(async () => {
+    if (i.comments >= 100) throw new Error(`${i.comments} comentários: conversa com 100 ou mais não é lida (teto contra spam que esgota a cota); abra a issue #${i.number} no GitHub`);
+    const pg = await gh.get(`issues/${i.number}/comments?per_page=100&page=1`);
+    if (pg.length >= 100) throw new Error(`a conversa da issue #${i.number} chegou a 100 comentários durante a leitura; abra-a no GitHub`);
+    return pg;
+  });
   const nomeDaMarca = (m) => [...AGENTES, INTEGRADOR].find((a) => a.marca === m)?.nome ?? 'sem agente';
 
   const pendencias = [];
   for (const i of (lista ?? []).filter((x) => x.state === 'open' && ['pergunta', 'bloqueio', 'alerta'].includes(tipoDaIssue(x.title)))) {
-    const coms = await comentariosDe(i.number);
+    const coms = await comentariosDe(i);
     const conversa = coms.erro ? { erro: coms.erro } : coms
       .map((c) => ({ quem: quemFalou(c.user?.login, c.body), quando: c.created_at, texto: c.body }))
       .filter((c) => c.quem);
@@ -180,7 +189,7 @@ export async function montarEstado(gh, agora = Date.now()) {
   const comandos = [];
   const doDono = (lista ?? []).filter((x) => tipoDaIssue(x.title) === 'comando').sort((x, y) => y.number - x.number).slice(0, 20);
   for (const i of doDono) {
-    const coms = i.state === 'closed' ? [] : await comentariosDe(i.number);
+    const coms = i.state === 'closed' ? [] : await comentariosDe(i);
     const doRobo = coms.erro ? [] : coms.filter((c) => quemFalou(c.user?.login, c.body) === 'robo');
     comandos.push({
       numero: i.number, agente: nomeDaMarca(marcaDoTitulo(i.title)), texto: i.body, quando: i.created_at,

@@ -470,17 +470,9 @@ test('selo "Pronto para aprovar": só no head revisado e sem a main ter andado; 
   assert.ok(si.faltaParaMerge.some((m) => /sem leitura das issues/.test(m)) && !si.faltaParaMerge.some((m) => /1 bloqueio/.test(m)));
 });
 
-// Revisores, 6º ciclo. (MÉDIO) 100 comentários de estranho tiravam da 1ª página a fala do dono e a
-// do robô. (BAIXO) PR de fork na lista geral; issue ilegível virava "1 bloqueio" inventado.
-test('conversa paginada até o fim; PR pela branch deste repo; issues ilegíveis não viram bloqueio', async () => {
-  const spam = Array.from({ length: 100 }, (_, i) => ({ user: { login: 'estranho' }, body: `spam ${i}`, created_at: '2026-12-03T14:10:00Z' }));
-  const e = await montarEstado(falso(rotasBase({
-    'GET issues/330/comments?per_page=100&page=1': spam,
-    'GET issues/330/comments?per_page=100&page=2': [{ user: DONO, body: 'use a DFP inteira', created_at: '2026-12-03T15:00:00Z' }],
-  })).gh, AGORA);
-  const p = e.pendencias.find((x) => x.numero === 330);
-  assert.equal(p.aguardando, false, 'a resposta do dono na 2ª página conta: não está esperando o dono');
-  assert.equal(p.conversa.at(-1).texto, 'use a DFP inteira');
+// Revisores, 6º ciclo (BAIXO): PR de fork na lista geral; issue ilegível virava "1 bloqueio"
+// inventado. A parte de conversa longa deste teste mudou no 8º ciclo: ver o teste "comentários".
+test('PR pela branch deste repo; issues ilegíveis não viram bloqueio', async () => {
 
   const { gh, chamadas } = falso(rotasBase());
   await montarEstado(gh, AGORA);
@@ -495,18 +487,51 @@ test('conversa paginada até o fim; PR pela branch deste repo; issues ilegíveis
   assert.ok(r.motivos.some((m) => /sem leitura das issues/.test(m)) && !r.motivos.some((m) => /1 bloqueio/.test(m)));
 });
 
-// Revisor de segurança, 7º ciclo: (MÉDIO) teto de comentários menor, contra spam que esgota a cota;
-// (BAIXO) comando com comentários ilegíveis não é "aguardando".
-test('comentários: no máximo 2 páginas; acima disso o comando fica "sem leitura", não "aguardando"', async () => {
+// Revisores, 8º ciclo (MÉDIO): spam em 25 conversas somava 99 chamadas por carga, 5.940/h, acima
+// da cota de 5.000/h do dono. A contagem que a issue já traz decide, sem chamada extra.
+test('comentários: 100 ou mais = "sem leitura" sem gastar chamada; página cheia na leitura também', async () => {
   const spam = Array.from({ length: 100 }, (_, i) => ({ user: { login: 'estranho' }, body: `spam ${i}`, created_at: '2026-12-03T14:10:00Z' }));
-  const { gh, chamadas } = falso(rotasBase({
-    'GET issues/340/comments?per_page=100&page=1': spam,
-    'GET issues/340/comments?per_page=100&page=2': spam,
-    'GET issues/340/comments?per_page=100&page=3': spam,
-  }));
+  const base = rotasBase();
+  const abertas = base['GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1'];
+  const comContagem = (n330, n340) => abertas.map((i) => ({ ...i, comments: i.number === 330 ? n330 : i.number === 340 ? n340 : 0 }));
+
+  // Contagem 250 na pergunta e 150 no comando: nenhuma leitura, os dois "sem leitura".
+  const { gh, chamadas } = falso({ ...base, 'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1': comContagem(250, 150) });
   const e = await montarEstado(gh, AGORA);
-  assert.equal(chamadas.filter((c) => c.chave.startsWith('GET issues/340/comments')).length, 2, 'para na 2ª página');
+  assert.equal(chamadas.filter((c) => /^GET issues\/3[34]0\/comments/.test(c.chave)).length, 0, 'conversa com spam não custa chamada');
   const c = e.comandos.find((x) => x.numero === 340);
   assert.equal(c.estado, 'semleitura');
-  assert.ok(c.erro);
+  assert.match(c.erro, /150 comentários/);
+  const p = e.pendencias.find((x) => x.numero === 330);
+  assert.equal(p.aguardando, null, 'sem leitura não é "aguardando o dono" nem "respondido"');
+  assert.ok(p.conversa.erro);
+
+  // Contagem 2, mas a página volta cheia (cresceu entre a lista e a leitura): 1 chamada, "sem leitura".
+  const cresceu = falso({ ...base, 'GET issues?state=open&creator=rodrigovaroto-wq&per_page=100&page=1': comContagem(2, 2), 'GET issues/340/comments?per_page=100&page=1': spam });
+  const e2 = await montarEstado(cresceu.gh, AGORA);
+  assert.equal(cresceu.chamadas.filter((x) => x.chave.startsWith('GET issues/340/comments')).length, 1, 'uma página só');
+  assert.equal(e2.comandos.find((x) => x.numero === 340).estado, 'semleitura');
+
+  // Conversa normal (contagem 2) continua lida e entendida.
+  assert.equal(e2.pendencias.find((x) => x.numero === 330).conversa.at(-1).texto, '[robô] segui para outro item');
+});
+
+// Revisores, 8º ciclo (MÉDIO): cada volta à janela recarregava, por cima da carga de 60 s.
+test('tela: no máximo 1 carga automática por minuto por aba, venha de onde vier', () => {
+  const html = ler('painel/index.html');
+  const bloco = /\/\/ <recarga>[^\n]*\n([\s\S]*?)\/\/ <\/recarga>/.exec(html)?.[1];
+  assert.ok(bloco, 'bloco <recarga> presente em index.html');
+  const ouvintes = {}; let tique = null;
+  let t = 0, cargas = 0;
+  const rodar = new Function('addEventListener', 'document', 'Date', 'setInterval', 'contar',
+    `let ultimaCarga = 0; function carregar() { contar(); ultimaCarga = Date.now(); }\n${bloco}`);
+  const doc = { hidden: false, addEventListener: (ev, fn) => { ouvintes[ev] = fn; } };
+  rodar((ev, fn) => { ouvintes[ev] = fn; }, doc, { now: () => t }, (fn, ms) => { tique = { fn, ms }; }, () => cargas++);
+  t = 100_000; ouvintes.focus(); assert.equal(cargas, 1, '1ª volta carrega');
+  t += 10_000; ouvintes.focus(); ouvintes.visibilitychange(); assert.equal(cargas, 1, 'voltas 10 s depois não carregam');
+  // Uma hora alternando de janela a cada 7 s, com o relógio de 5 s rodando: no máximo 60 cargas.
+  const fim = t + 3_600_000; cargas = 0;
+  for (let s = t; s <= fim; s += 1000) { t = s; if (s % tique.ms === 0) tique.fn(); if (s % 7000 === 0) ouvintes.focus(); }
+  assert.ok(cargas <= 61 && cargas >= 59, `cargas numa hora: ${cargas}`);
+  doc.hidden = true; const antes = cargas; t += 120_000; ouvintes.visibilitychange(); assert.equal(cargas, antes, 'aba escondendo não carrega');
 });

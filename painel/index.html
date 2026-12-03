@@ -533,11 +533,12 @@ function lateral() {
 
 // Falha de atualização depois da 1ª carga não pode deixar a tela velha parecer atual (regra 7):
 // a faixa vermelha diz desde quando os dados são velhos.
-let falhaDesde = null, carregando = false, pedido = 0;
+let falhaDesde = null, carregando = false, pedido = 0, ultimaCarga = 0;  // ultimaCarga: freio em <recarga>
 async function carregar() {
   if (document.hidden && estado) return;   // aba escondida não gasta a cota do token
   if (carregando) return;                  // focus e visibilitychange chegam juntos: uma carga só
   carregando = true;
+  ultimaCarga = Date.now();
   const meu = ++pedido;
   try {
     const novo = await api("estado");
@@ -580,9 +581,16 @@ document.addEventListener("click", async (e) => {
   }
 });
 addEventListener("hashchange", () => { scrollTo(0, 0); desenhar(); });
-addEventListener("focus", carregar);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
-setInterval(carregar, 60000);
+// <recarga> Uma regra só para a carga automática: carrega se a última começou há 60 s ou mais,
+// conferido a cada 5 s, ao voltar para a janela e ao mostrar a aba. Antes, cada volta ao navegador
+// custava uma carga inteira (até 49 chamadas com as 4 raias ativas, medido em 03/12/2026) por cima
+// da de 60 s; agora o teto é 60 cargas por hora por aba, e a cota de 5.000/h é do dono, dividida
+// com os robôs. Carga pedida por ação do dono (responder, comandar, merge) não passa por aqui.
+function talvezCarregar() { if (Date.now() - ultimaCarga >= 60000) carregar(); }
+addEventListener("focus", talvezCarregar);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) talvezCarregar(); });
+setInterval(talvezCarregar, 5000);
+// </recarga>
 carregar();
 </script>
 </body>
