@@ -59,7 +59,9 @@ merge base" (ver o passo 0 do `/turno`).
 
    A branch continua de um dia para o outro até o PR dela entrar na main.
 4. `git push -u origin HEAD` (recusado → regra 3), `bash .claude/robo/checkpoint.sh <branch>
-   restaurar` (`/turno` passo 0.4) e o laço em segundo plano, com `run_in_background` e
+   restaurar` (`/turno` passo 0.4; um `RESTAURADO` aqui é a consolidação cortada do integrador
+   anterior: termine-a no passo 3, sem o `classificar`, que é das raias — o integrador não tem
+   reserva nem quadro) e o laço em segundo plano, com `run_in_background` e
    `timeout: 7200000`: `bash .claude/robo/checkpoint.sh <branch> laco 05:05`. Ele precisa imprimir
    `foto <sha>`. Religue-o como no `/turno` passo 0.5.
 

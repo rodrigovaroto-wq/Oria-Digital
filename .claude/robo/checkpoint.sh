@@ -536,14 +536,21 @@ case "$modo" in
     #   CANCELADA #r   algum arquivo da fatia cai numa reserva DESCARTADA da raia
     #   ITEM #r        todos os arquivos (fora os isentos) caem na reserva em curso #r
     #   FORA <arq>     arquivo em nenhuma reserva da raia (o fluxo FORA do /turno)
-    #   VARIOS #a #b   arquivos de mais de uma reserva em curso
+    #   AMBIGUA …      arquivo em duas em curso, descartada mais nova que a em curso, ou
+    #                  arquivos de mais de um item: o robô avisa e não descarta nem commita
     #   SO-ISENTOS     só quadro, Fila, acréscimo, grafo ou a linha da migration
     [ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || parou "HEAD em '$(git rev-parse --abbrev-ref HEAD)', esperava '$branch'" 4
     arvore="$( { git -c core.quotePath=false diff --no-renames --name-only HEAD \
                && git -c core.quotePath=false ls-files --others --exclude-standard; } )" || parou "git diff da árvore falhou" 7
     todas="$(reservas_abertas)" || exit 7
     minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>"')"
-    cancel=""; itens=" "; fora=""
+    # Por arquivo: as reservas EM CURSO e DESCARTADAS da raia que o cobrem. CONCLUÍDA não conta
+    # (fatia cortada não é de item já concluído). Arquivo numa descartada e numa em curso MAIS
+    # NOVA é do item em curso: a descartada fica aberta para sempre, e o item novo da raia nos
+    # mesmos arquivos (o "reverter X", por exemplo) teria cada fatia cortada descartada calada
+    # (revisor, verificação do classificar; reproduzido). Descartada mais nova que as em curso,
+    # ou duas em curso no mesmo arquivo → AMBIGUA: o robô não adivinha, avisa e não descarta.
+    cancel=""; itens=" "; fora=""; ambigua=""
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       [ "$f" = .claude/conhecimento/grafo.jsonl ] && continue
@@ -551,22 +558,32 @@ case "$modo" in
       [ "$f" = .claude/robo/QUADRO.md ] && continue
       acrescimo "$f" && continue
       if [ "$f" = ESTADO.md ] && ! git diff --no-renames -U0 HEAD -- ESTADO.md | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vq 'Migration mais nova'; then continue; fi
-      achou=n
+      # compartilhado (ESTADO além da migração, plano, HANDOFF) a raia não edita: FORA, como no fora.
+      if compartilhado "$f"; then fora="$fora$f
+"; continue; fi
+      ec=""; dc=""
       while IFS=$'\t' read -r rn _ rc _ re; do
         [ -n "$rn" ] || continue
         sobrepoe "$f" "$rc" || continue
-        achou=s
-        if [ "$re" = descartada ]; then cancel="$rn"
-        else case "$itens" in *" #$rn "*) ;; *) itens="$itens#$rn " ;; esac
-        fi
+        case "$re" in
+          descartada) case " $dc " in *" $rn "*) ;; *) dc="$dc $rn" ;; esac ;;
+          em-curso) case " $ec " in *" $rn "*) ;; *) ec="$ec $rn" ;; esac ;;
+        esac
       done <<< "$minhas"
-      [ "$achou" = s ] || fora="$fora$f
+      ne=$(printf '%s' "$ec" | wc -w); nd=$(printf '%s' "$dc" | wc -w)
+      maxe=$(printf '%s\n' $ec | sort -n | tail -1); maxd=$(printf '%s\n' $dc | sort -n | tail -1)
+      if [ "$ne" -eq 0 ] && [ "$nd" -eq 0 ]; then fora="$fora$f
 "
+      elif [ "$ne" -gt 1 ]; then ambigua="$ambigua $f"
+      elif [ "$ne" -eq 0 ]; then cancel="$maxd"
+      elif [ "$nd" -gt 0 ] && [ "$maxd" -gt "$maxe" ]; then ambigua="$ambigua $f"
+      else case "$itens" in *" #$maxe "*) ;; *) itens="$itens#$maxe " ;; esac
+      fi
     done < <(printf '%s\n' "$arvore" | sort -u)
     n_itens=$(printf '%s' "$itens" | wc -w)
     if [ -n "$cancel" ]; then echo "CANCELADA #$cancel"
     elif [ -n "$fora" ]; then printf '%s' "$fora" | sed '/^$/d; s/^/FORA /'
-    elif [ "$n_itens" -gt 1 ]; then echo "VARIOS$itens"
+    elif [ -n "$ambigua" ] || [ "$n_itens" -gt 1 ]; then echo "AMBIGUA$itens—$ambigua"
     elif [ "$n_itens" = 1 ]; then echo "ITEM $(printf '%s' "$itens" | tr -d ' ')"
     else echo "SO-ISENTOS"
     fi
