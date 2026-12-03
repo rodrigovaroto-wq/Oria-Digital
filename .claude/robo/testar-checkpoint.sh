@@ -204,6 +204,10 @@ jq -n \
 abc1234" \
   --arg b25 "$(printf '## Item\nX\n\n## Fatias\n1. uma\n2. duas\n10. dez\n- nota solta\n\n## Arquivos\n- `a.txt`\n- `descartada-so.txt`\n\n## Descartada\nmotivo\n')" \
   --arg b26 "$(corpo Y2 '- `a.txt`')" \
+  --arg b28 "$(corpo A2 '- `N8N/lib/a.mjs`')" \
+  --arg b29 "$(corpo B2 '- `N8N/bin/rodar`')
+## Descartada
+x" \
   --arg b24 "$(corpo W '- `N8N/lib/d.mjs`')
 nota: ainda não é ## Concluída" \
   '[{number:10,title:"Robô: trabalho — X [raia 1]",body:$b10},
@@ -223,7 +227,9 @@ nota: ainda não é ## Concluída" \
     {number:24,title:"Robô: trabalho — W [raia 2]",body:$b24},
     {number:25,title:"Robô: trabalho — X [raia 2]",body:$b25},
     {number:26,title:"Robô: trabalho — Y2 [raia 3]",body:$b26},
-    {number:27,title:"Robô: trabalho — Z2 [raia 2]",body:$b26}]' > "$GH_ISSUES"
+    {number:27,title:"Robô: trabalho — Z2 [raia 2]",body:$b26},
+    {number:28,title:"Robô: trabalho — A2 [raia 2]",body:$b28},
+    {number:29,title:"Robô: trabalho — B2 [raia 2]",body:$b29}]' > "$GH_ISSUES"
 novo_remoto
 (cd "$base/c0" && mkdir -p N8N/lib && echo z > N8N/lib/z.mjs && git add -A && git commit -qm lib && git push -q origin main 2>/dev/null)
 clone f2 "$R2"; cd "$base/f2"
@@ -231,10 +237,10 @@ s="$(cp_ raia3 colisao 17)"; confere "pasta sem / e com ./ (#16 ./N8N/lib) colid
 s="$(cp_ raia2 colisao 11)"; confere "reserva disjunta → COLISAO-OK 0" tem "$s" "COLISAO-OK 0"
 s="$(cp_ raia2 colisao 12)"; confere "pasta reservada antes pela raia 1 → COLIDE #10" tem "$s" "COLIDE #10"
 confere "e só ela (a #11 é da mesma raia)" tem "$s" "COLISAO-OK 1"
-s="$(GH_POR_PAGINA=2 bash "$script" raia2 colisao 12 2>&1)"
-confere "reserva mais antiga na 2ª página da API ainda colide" tem "$s" "COLIDE #10"
-s="$(GH_POR_PAGINA=2 bash "$script" raia2 reservas 2>&1)"
-confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 15"
+s="$(GH_POR_PAGINA=3 bash "$script" raia3 colisao 17 2>&1)"
+confere "reserva mais antiga na página anterior da API ainda colide" tem "$s" "COLIDE #16"
+s="$(GH_POR_PAGINA=3 bash "$script" raia2 reservas 2>&1)"
+confere "reservas lista as de todas as páginas" tem "$s" "RESERVAS-OK 17"
 confere "reserva com '## Descartada' sai como DESCARTADA" tem "$s" "#25 Robô: trabalho — X [raia 2] [DESCARTADA"
 confere "reserva com '## Concluída' no corpo sai como CONCLUÍDA" tem "$s" "#23 Robô: trabalho — V [raia 2] [CONCLUÍDA]"
 confere "e a sem ela, como EM CURSO" tem "$s" "#22 Robô: trabalho — U [raia 2] [EM CURSO]"
@@ -296,7 +302,7 @@ s="$(cp_ "$R2" fora)"; confere "qualquer outra linha no ESTADO.md continua FORA"
 s1="$(cp_ "$R2" guardar 98)"; s2="$(cp_ "$R2" guardar 98)"
 confere "a 2ª guarda da mesma issue vai para outro nome" tem "$s2" "GUARDADA em claude/robo-salvo-bloqueio-98-2"
 confere "e a 1ª continua lá" existe_remoto claude/robo-salvo-bloqueio-98
-s="$(GH_POR_PAGINA=2 bash "$script" raia2 perguntas 2>&1)"
+s="$(GH_POR_PAGINA=3 bash "$script" raia2 perguntas 2>&1)"
 confere "perguntas pagina e não mistura reservas" tem "$s" "PERGUNTAS-OK 2"
 confere "perguntas traz a de outra página" tem "$s" "#21 Robô: qual fonte? [raia 2]"
 s="$(GH_FALHA=1 bash "$script" raia2 perguntas 2>&1)"; rc=$?; confere "gh falho nas perguntas → exit 7" test "$rc" = 7
@@ -329,8 +335,8 @@ s="$(cp_ raia2 fatias 25)"; confere "revert do merge do PR (botão do GitHub) vo
 git revert --no-edit "$(git rev-parse HEAD)" >/dev/null
 s="$(cp_ raia2 fatias 25)"; confere "revert do revert (o código voltou) devolve a fatia a FEITA" bash -c '! printf "%s" "$1" | grep -q "FATIA 2 FALTA"' _ "$s"
 inst="$base/instavel"; : > "$inst"
-s="$(GH_POR_PAGINA=2 GH_INSTAVEL="$inst" bash "$script" raia2 reservas 2>&1)"
-confere "paginação instável: relê até duas leituras iguais e não perde reserva" tem "$s" "RESERVAS-OK 15"
+s="$(GH_POR_PAGINA=3 GH_INSTAVEL="$inst" bash "$script" raia2 reservas 2>&1)"
+confere "paginação instável: relê até duas leituras iguais e não perde reserva" tem "$s" "RESERVAS-OK 17"
 # Reserva DESCARTADA de outra raia não colide: #25 [raia 2, descartada] tem a.txt; #26 [raia 3] também.
 s="$(cp_ raia3 colisao 26)"; confere "reserva descartada sem fatia a caminho não segura arquivo" tem "$s" "COLISAO-OK 0"
 s="$(cp_ raia3 reservas)"; confere "reservas diz que a descartada sem fatia a caminho está livre" tem "$s" "#25 Robô: trabalho — X [raia 2] [DESCARTADA, livre]"
@@ -348,9 +354,9 @@ q2_orig="$(cat .claude/robo/raias/2/QUADRO.md)"
 echo cortado >> .claude/robo/raias/2/QUADRO.md
 mkdir -p "portal/src/app/casos/[id]"; echo p > "portal/src/app/casos/[id]/page.tsx"
 s="$(cp_ "$R2" classificar)"; confere "fatia nos arquivos da reserva em curso → ITEM #18 (o quadro editado não conta)" tem "$s" "ITEM #18"
-echo z > descartada-so.txt
-s="$(cp_ "$R2" classificar)"; confere "arquivo da reserva descartada → CANCELADA #25, mesmo com arquivo de reserva em curso junto" tem "$s" "CANCELADA #25"
-rm descartada-so.txt; mkdir -p zz; echo z > zz/novo.txt
+rm -r "portal/src/app/casos"; echo z > descartada-so.txt
+s="$(cp_ "$R2" classificar)"; confere "fatia só com arquivo da reserva descartada (e o quadro) → CANCELADA #25" tem "$s" "CANCELADA #25"
+rm descartada-so.txt; mkdir -p zz "portal/src/app/casos/[id]"; echo p > "portal/src/app/casos/[id]/page.tsx"; echo z > zz/novo.txt
 s="$(cp_ "$R2" classificar)"; confere "arquivo em nenhuma reserva → FORA, não 'cancelada'" tem "$s" "FORA zz/novo.txt"
 rm -r zz "portal/src/app/casos"
 s="$(cp_ "$R2" classificar)"; confere "só o quadro mudou → SO-ISENTOS" tem "$s" "SO-ISENTOS"
@@ -361,13 +367,30 @@ s="$(cp_ "$R2" classificar)"; confere "arquivo na descartada e numa em curso mai
 printf '%s\n' "$a_orig" > a.txt
 # #23 [raia 2] CONCLUÍDA com N8N/lib/c.mjs: fatia cortada não é de item concluído.
 mkdir -p N8N/lib; echo c > N8N/lib/c.mjs
-s="$(cp_ "$R2" classificar)"; confere "reserva concluída não classifica a fatia (arquivo só dela → FORA)" tem "$s" "FORA N8N/lib/c.mjs"
+s="$(cp_ "$R2" classificar)"; confere "correção em arquivo de reserva concluída é dela (ITEM #23), não FORA" tem "$s" "ITEM #23"
 rm N8N/lib/c.mjs
 # #11 e #22 [raia 2] em curso; #22 tem N8N/bin/rodar e #11 N8N/lib/a.mjs: dois itens → AMBIGUA.
 mkdir -p N8N/bin; echo r > N8N/bin/rodar; tinha_a=n; [ -e N8N/lib/a.mjs ] && { tinha_a=s; a_lib="$(cat N8N/lib/a.mjs)"; }; echo a2 > N8N/lib/a.mjs
 s="$(cp_ "$R2" classificar)"; confere "fatia com arquivos de dois itens em curso → AMBIGUA, sem descartar" tem "$s" "AMBIGUA"
 rm -r N8N/bin; if [ "$tinha_a" = s ]; then printf '%s\n' "$a_lib" > N8N/lib/a.mjs; else rm -f N8N/lib/a.mjs; fi
 printf '%s\n' "$q2_orig" > .claude/robo/raias/2/QUADRO.md
+
+# Arquivo só da descartada #25 junto com arquivo do item vivo #18 → AMBIGUA, nunca CANCELADA.
+mkdir -p "portal/src/app/casos/[id]"; echo p > "portal/src/app/casos/[id]/page.tsx"; echo z > descartada-so.txt
+s="$(cp_ "$R2" classificar)"; confere "fatia com arquivo do item cancelado e do item vivo → AMBIGUA, sem descartar" tem "$s" "AMBIGUA"
+rm -r "portal/src/app/casos" descartada-so.txt
+# Arquivo em duas reservas vivas (#11 em curso e #28 em curso, ambas com N8N/lib/a.mjs) → AMBIGUA.
+mkdir -p N8N/lib; tinha_a=n; [ -e N8N/lib/a.mjs ] && { tinha_a=s; a_lib="$(cat N8N/lib/a.mjs)"; }; echo a3 > N8N/lib/a.mjs
+s="$(cp_ "$R2" classificar)"; confere "arquivo em duas reservas vivas → AMBIGUA" tem "$s" "AMBIGUA"
+if [ "$tinha_a" = s ]; then printf '%s\n' "$a_lib" > N8N/lib/a.mjs; else rm -f N8N/lib/a.mjs; fi
+# Descartada #29 MAIS NOVA que a em curso #22 no mesmo arquivo → AMBIGUA.
+mkdir -p N8N/bin; echo r > N8N/bin/rodar
+s="$(cp_ "$R2" classificar)"; confere "descartada mais nova que a em curso no mesmo arquivo → AMBIGUA" tem "$s" "AMBIGUA"
+rm -r N8N/bin
+# Arquivo compartilhado (HANDOFF.md) → FORA, mesmo se alguém o reservou.
+echo h > HANDOFF.md
+s="$(cp_ "$R2" classificar)"; confere "arquivo compartilhado na fatia → FORA" tem "$s" "FORA HANDOFF.md"
+rm HANDOFF.md
 
 # === placar ========================================================================================
 falhou=0

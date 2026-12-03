@@ -544,8 +544,9 @@ case "$modo" in
                && git -c core.quotePath=false ls-files --others --exclude-standard; } )" || parou "git diff da árvore falhou" 7
     todas="$(reservas_abertas)" || exit 7
     minhas="$(printf '%s\n' "$todas" | awk -F'\t' -v m="$marca" '$2 == m && $3 != "<sem-lista>"')"
-    # Por arquivo: as reservas EM CURSO e DESCARTADAS da raia que o cobrem. CONCLUÍDA não conta
-    # (fatia cortada não é de item já concluído). Arquivo numa descartada e numa em curso MAIS
+    # Por arquivo: as reservas da raia que o cobrem. CONCLUÍDA conta como item vivo: a correção
+    # de CI depois de o fechamento marcar a reserva concluída é fatia dela (revisor, verificação 2
+    # do classificar). Arquivo numa descartada e numa em curso MAIS
     # NOVA é do item em curso: a descartada fica aberta para sempre, e o item novo da raia nos
     # mesmos arquivos (o "reverter X", por exemplo) teria cada fatia cortada descartada calada
     # (revisor, verificação do classificar; reproduzido). Descartada mais nova que as em curso,
@@ -567,7 +568,7 @@ case "$modo" in
         sobrepoe "$f" "$rc" || continue
         case "$re" in
           descartada) case " $dc " in *" $rn "*) ;; *) dc="$dc $rn" ;; esac ;;
-          em-curso) case " $ec " in *" $rn "*) ;; *) ec="$ec $rn" ;; esac ;;
+          em-curso|concluida) case " $ec " in *" $rn "*) ;; *) ec="$ec $rn" ;; esac ;;
         esac
       done <<< "$minhas"
       ne=$(printf '%s' "$ec" | wc -w); nd=$(printf '%s' "$dc" | wc -w)
@@ -581,7 +582,11 @@ case "$modo" in
       fi
     done < <(printf '%s\n' "$arvore" | sort -u)
     n_itens=$(printf '%s' "$itens" | wc -w)
-    if [ -n "$cancel" ]; then echo "CANCELADA #$cancel"
+    # CANCELADA só quando a fatia inteira é de item cancelado: um arquivo só da descartada ao lado
+    # de arquivo de item vivo saía CANCELADA e o reset descartava, calado, o trabalho do item vivo
+    # (revisor, verificação 2 do classificar; reproduzido).
+    if [ -n "$cancel" ] && { [ "$n_itens" -gt 0 ] || [ -n "$ambigua" ]; }; then echo "AMBIGUA$itens#$cancel (cancelada) —$ambigua"
+    elif [ -n "$cancel" ]; then echo "CANCELADA #$cancel"
     elif [ -n "$fora" ]; then printf '%s' "$fora" | sed '/^$/d; s/^/FORA /'
     elif [ -n "$ambigua" ] || [ "$n_itens" -gt 1 ]; then echo "AMBIGUA$itens—$ambigua"
     elif [ "$n_itens" = 1 ]; then echo "ITEM $(printf '%s' "$itens" | tr -d ' ')"
